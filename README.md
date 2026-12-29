@@ -85,8 +85,8 @@ O planejamento por etapas está organizado nas [Milestones do repositório](http
 
 ## Ilustrações e interface
 
-Os 50 itens usam 16 ilustrações vetoriais feitas para esta loja. Produtos da mesma família compartilham o desenho. Os SVGs ficam em `public/img`. O símbolo da Nexo é feito em CSS e os ícones da interface são caminhos SVG definidos em `public/loja.js`. Tudo funciona sem buscar imagens em outros sites.
+Os 50 itens usam 16 ilustrações vetoriais feitas para esta loja. Produtos da mesma família compartilham o desenho. Os SVGs ficam em `public/img`. O símbolo da Nexo é feito em CSS e os ícones da interface são caminhos SVG definidos em `public/js/catalogo/vitrine.js`. Tudo funciona sem buscar imagens em outros sites.
 
 Para recriar os desenhos, rode `python ferramentas/ilustracoes.py` na raiz. Isso sobrescreve os 16 SVGs. Se quiser mudar uma ilustração, edite o gerador primeiro. Para adicionar fotos externas, registre autoria, origem, licença e atribuição antes de incluí-las e guarde a autorização de uso quando aplicável.
 
-O menu lateral é dividido em Navegação, Categorias e Institucional, com rolagem independente em telas menores. No celular, os atalhos principais ficam na barra inferior. Os novos ícones de FAQ, contato e seta do acordeão também são caminhos SVG próprios (definidos em `public/loja.js` e `public/js/institucional.js`), e o favicon usa o símbolo geométrico da Nexo em SVG inline. As transições acompanham a preferência de movimento reduzido do sistema.
+O menu lateral é dividido em Navegação, Categorias e Institucional, com rolagem independente em telas menores. No celular, os atalhos principais ficam na barra inferior. Os novos ícones de FAQ, contato e seta do acordeão também são caminhos SVG próprios (definidos em `public/js/catalogo/vitrine.js` e `public/js/institucional.js`), e o favicon usa o símbolo geométrico da Nexo em SVG inline. As transições acompanham a preferência de movimento reduzido do sistema.
