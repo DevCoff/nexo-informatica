@@ -11,7 +11,10 @@ $db->exec('CREATE TABLE IF NOT EXISTS produtos (
     centavos INT UNSIGNED NOT NULL,
     estoque INT UNSIGNED NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
-$produtos = json_decode(file_get_contents(__DIR__ . '/../public/produtos.json'), true, 512, JSON_THROW_ON_ERROR);
+$arquivo = is_file(__DIR__ . '/../public/produtos.json')
+    ? __DIR__ . '/../public/produtos.json'
+    : __DIR__ . '/../html/produtos.json';
+$produtos = json_decode(file_get_contents($arquivo), true, 512, JSON_THROW_ON_ERROR);
 $sql = $db->prepare('INSERT INTO produtos (id,nome,categoria,descricao,imagem,centavos,estoque)
     VALUES (:id,:nome,:categoria,:descricao,:imagem,:centavos,:estoque)
     ON DUPLICATE KEY UPDATE id = produtos.id');
