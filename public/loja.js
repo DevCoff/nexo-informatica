@@ -130,14 +130,49 @@ function carrinho() {
   painel('Carrinho',linhas+`<div class="flex total">Total <strong>${dinheiro(total())}</strong></div>
     <a class="acao principal" href="#revisao">Revisar pedido</a><p>Simulação sem cobrança ou envio.</p>`);
 }
+async function recarregarCatalogoOnline() {
+  if (document.body.dataset.modo === 'portatil') return;
+  const res = await fetch(document.body.dataset.catalogo || 'produtos.json');
+  if (res.ok) {
+    const novos = await res.json();
+    if (favoritosConta !== null && window.NexoConta) {
+      const sess = await window.NexoConta.carregarSessao();
+      if (sess.autenticado) favoritosConta = sess.favoritos;
+    }
+    sincronizarCatalogo(novos);
+  }
+}
+function modoOnlineAtivo() {
+  return document.body.dataset.modo !== 'portatil'
+    && Boolean(window.NexoConta?.estadoSessao?.().bancoDisponivel)
+    && Boolean(window.NexoPedidos);
+}
 function revisao() {
   if (!lista().length) return carrinho();
-  painel('Revisar pedido',lista().map(p=>`<p>${estado.sacola[p.id]} × ${texto(p.nome)} · ${dinheiro(estado.sacola[p.id]*p.centavos)}</p>`).join('')+
-    `<strong>Total de ${dinheiro(total())}</strong><p>Esta simulação fica salva neste navegador. Nenhum pagamento será feito.</p>
-    <a href="#carrinho" class="link">Editar carrinho</a><button class="principal" data-confirmar>Confirmar simulação</button><br>`);
+  if (modoOnlineAtivo()) {
+    window.NexoPedidos.montarCheckout(tela, {
+      obterItensCarrinho: () => lista().map(p => ({ ...p, quantidade: estado.sacola[p.id] })),
+      obterTotal: total,
+      mostrarCarrinhoVazio: carrinho,
+      limparSacola: () => { estado.sacola = {}; salvar(); },
+      recarregarCatalogo: recarregarCatalogoOnline
+    });
+    return;
+  }
+  painel('Revisar pedido (demonstração local)',lista().map(p=>`<p>${estado.sacola[p.id]} × ${texto(p.nome)} · ${dinheiro(estado.sacola[p.id]*p.centavos)}</p>`).join('')+
+    `<strong>Total de ${dinheiro(total())}</strong><p>Demonstração offline salva apenas neste navegador. Nenhum pagamento será feito e nenhum pedido será enviado ao servidor.</p>
+    <a href="#carrinho" class="link">Editar carrinho</a><button class="principal" data-confirmar>Confirmar simulação local</button><br>`);
 }
 function pedidos() {
-  painel('Pedidos de teste',estado.pedidos.map(p=>`<strong>${texto(p.data)} · ${dinheiro(p.total)}</strong><p>${texto(p.resumo)}</p>`).join('')||'<p>Nenhum pedido simulado neste navegador.</p>');
+  if (modoOnlineAtivo()) {
+    window.NexoPedidos.montarPedidos(tela, {
+      obterPedidosLocais: () => estado.pedidos
+    });
+    return;
+  }
+  painel('Pedidos de demonstração local',
+    '<p>Simulações armazenadas apenas neste navegador (modo portátil/offline, sem vínculo com banco de dados).</p>' +
+    (estado.pedidos.map(p=>`<strong>${texto(p.data)} · ${dinheiro(p.total)}</strong><p>${texto(p.resumo)}</p>`).join('')||'<p>Nenhum pedido simulado neste navegador.</p>'));
 }
 function render() {
   document.querySelectorAll('nav a, #menu a[href^="#"]').forEach(a=>{
@@ -167,10 +202,10 @@ function render() {
       return;
     case 'conta':
       if (window.NexoConta) {
-        tela.innerHTML = window.NexoConta.render();
-        window.NexoConta.vincular(tela, {
+        const hooksConta = {
           reRender: () => { atualizarMenuConta(); render(); },
           atualizarMenuConta,
+          temItensCarrinho: () => lista().length > 0,
           obterFavoritosLocais: () => [...estado.favoritos],
           aoEntrar: listaFavs => {
             favoritosConta = listaFavs;
@@ -185,24 +220,15 @@ function render() {
             atualizarMenuConta();
             avisar('Você saiu da sua conta.');
           }
-        });
+        };
+        tela.innerHTML = window.NexoConta.render(hooksConta);
+        window.NexoConta.vincular(tela, hooksConta);
       }
       return;
     case 'admin':
       if (window.NexoAdmin) {
         window.NexoAdmin.montar(tela, {
-          recarregarCatalogo: async () => {
-            if (document.body.dataset.modo === 'portatil') return;
-            const res = await fetch(document.body.dataset.catalogo || 'produtos.json');
-            if (res.ok) {
-              const novos = await res.json();
-              if (favoritosConta !== null && window.NexoConta) {
-                const sess = await window.NexoConta.carregarSessao();
-                if (sess.autenticado) favoritosConta = sess.favoritos;
-              }
-              sincronizarCatalogo(novos);
-            }
-          }
+          recarregarCatalogo: recarregarCatalogoOnline
         });
       }
       return;

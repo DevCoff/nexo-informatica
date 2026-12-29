@@ -60,6 +60,15 @@ try {
             $lista = $servico->listarContatos($_GET);
             responder_admin(200, ['ok' => true] + $lista);
         }
+        if ($acao === 'pedidos') {
+            $lista = $servico->listarPedidos($_GET);
+            responder_admin(200, ['ok' => true] + $lista);
+        }
+        if ($acao === 'pedido_detalhe') {
+            $pedidoId = (int) ($_GET['id'] ?? 0);
+            $res = $servico->buscarPedidoDetalhe($pedidoId);
+            responder_admin($res['status'], $res['corpo']);
+        }
         responder_admin(400, ['ok' => false, 'mensagem' => 'Ação inválida.']);
     }
 
@@ -97,6 +106,10 @@ try {
     }
     if ($acao === 'atualizar_contato') {
         $res = $servico->atualizarSituacaoContato($entrada);
+        responder_admin($res['status'], $res['corpo']);
+    }
+    if ($acao === 'atualizar_pedido') {
+        $res = $servico->atualizarStatusPedido($entrada);
         responder_admin($res['status'], $res['corpo']);
     }
 

@@ -93,7 +93,7 @@
     }
   }
 
-  function render() {
+  function render(hooks) {
     if (typeof document !== 'undefined' && document.body?.dataset?.modo === 'portatil') {
       return `<section class="painel institucional">
         <small>Conta</small>
@@ -152,8 +152,12 @@
           <button type="submit" id="senha-salvar" class="principal">Atualizar senha</button>
         </form>
 
+        <div id="conta-enderecos" class="bloco-conta"></div>
+
         <div class="acoes-rodape">
           ${sessao.usuario.papel === 'admin' ? '<a class="acao principal" href="#admin">Abrir painel admin</a>' : ''}
+          ${hooks?.temItensCarrinho?.() ? '<a class="acao principal" href="#revisao">Ir para o checkout</a>' : ''}
+          <a class="link" href="#pedidos">Meus pedidos</a>
           <a class="link" href="#salvos">Ver meus favoritos</a>
           <a class="link" href="#catalogo">Voltar ao catálogo</a>
         </div>
@@ -473,11 +477,24 @@
         }
       });
     }
+
+    const boxEnderecos = container.querySelector('#conta-enderecos');
+    if (boxEnderecos && root.NexoPedidos && sessao.autenticado) {
+      root.NexoPedidos.montarEnderecos(boxEnderecos, { prefixo: 'conta-end' });
+    }
   }
 
   function estadoSessao() {
     return { autenticado: sessao.autenticado, usuario: sessao.usuario, bancoDisponivel: sessao.bancoDisponivel };
   }
 
-  root.NexoConta = { carregarSessao, alternarFavoritoRemoto, render, vincular, estadoSessao };
+  function csrf() {
+    return sessao.csrf;
+  }
+
+  function definirCsrf(token) {
+    if (token) sessao.csrf = String(token);
+  }
+
+  root.NexoConta = { carregarSessao, alternarFavoritoRemoto, render, vincular, estadoSessao, csrf, definirCsrf };
 })(typeof window !== 'undefined' ? window : globalThis);

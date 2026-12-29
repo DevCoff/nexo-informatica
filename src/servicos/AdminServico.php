@@ -15,6 +15,15 @@ final class AdminServico
         'recebido', 'em_atendimento', 'respondido', 'arquivado',
     ];
 
+    public const TRANSICOES_PEDIDO = [
+        'simulado' => ['pendente', 'confirmado', 'cancelado'],
+        'pendente' => ['confirmado', 'cancelado'],
+        'confirmado' => ['enviado', 'cancelado'],
+        'enviado' => ['entregue'],
+        'entregue' => [],
+        'cancelado' => [],
+    ];
+
     public function __construct(
         private AdminRepositorio $adminRepo,
         private UsuarioRepositorio $usuarioRepo
@@ -143,6 +152,78 @@ final class AdminServico
                 'contato' => $atualizado,
                 'metricas' => $this->adminRepo->resumoDashboard(),
                 'mensagem' => 'Situação da mensagem atualizada com sucesso.',
+            ],
+        ];
+    }
+
+    public function listarPedidos(array $filtros): array
+    {
+        $dados = $this->adminRepo->listarPedidos($filtros);
+        $dados['transicoes'] = self::TRANSICOES_PEDIDO;
+        return $dados;
+    }
+
+    public function buscarPedidoDetalhe(int $id): array
+    {
+        if ($id <= 0) {
+            return ['status' => 404, 'corpo' => ['ok' => false, 'mensagem' => 'Pedido não encontrado.']];
+        }
+        $pedido = $this->adminRepo->buscarPedidoDetalhe($id);
+        if ($pedido === null) {
+            return ['status' => 404, 'corpo' => ['ok' => false, 'mensagem' => 'Pedido não encontrado.']];
+        }
+        return [
+            'status' => 200,
+            'corpo' => [
+                'ok' => true,
+                'pedido' => $pedido,
+                'proximos_status' => self::TRANSICOES_PEDIDO[$pedido['status']] ?? [],
+            ],
+        ];
+    }
+
+    public function atualizarStatusPedido(array $entrada): array
+    {
+        $id = filter_var($entrada['id'] ?? null, FILTER_VALIDATE_INT);
+        $novoStatus = is_string($entrada['status'] ?? null) ? trim($entrada['status']) : '';
+
+        if ($id === false || (int) $id <= 0) {
+            return ['status' => 404, 'corpo' => ['ok' => false, 'mensagem' => 'Pedido não encontrado.']];
+        }
+        if (!in_array($novoStatus, ['pendente', 'confirmado', 'enviado', 'entregue', 'cancelado'], true)) {
+            return ['status' => 422, 'corpo' => ['ok' => false, 'mensagem' => 'Situação de pedido inválida.']];
+        }
+
+        $res = $this->adminRepo->atualizarStatusPedido((int) $id, $novoStatus, self::TRANSICOES_PEDIDO);
+        if ($res['estado'] === 'nao_encontrado') {
+            return ['status' => 404, 'corpo' => ['ok' => false, 'mensagem' => 'Pedido não encontrado.']];
+        }
+        if ($res['estado'] === 'transicao_invalida') {
+            return [
+                'status' => 422,
+                'corpo' => [
+                    'ok' => false,
+                    'mensagem' => sprintf(
+                        'Transição inválida de "%s" para "%s".',
+                        $res['status_atual'],
+                        $novoStatus
+                    ),
+                ],
+            ];
+        }
+
+        $msg = $res['estoque_restituido_agora']
+            ? 'Pedido cancelado e estoque restituído.'
+            : 'Situação do pedido atualizada com sucesso.';
+
+        return [
+            'status' => 200,
+            'corpo' => [
+                'ok' => true,
+                'pedido' => $res['pedido'],
+                'estoque_restituido_agora' => $res['estoque_restituido_agora'],
+                'metricas' => $this->adminRepo->resumoDashboard(),
+                'mensagem' => $msg,
             ],
         ];
     }
