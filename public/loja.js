@@ -28,7 +28,7 @@ function icone(nome) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${caminhos[nome]}"/></svg>`;
 }
 document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin',icone(el.dataset.icon)));
-let produtos = [], categorias = [], categoria = '', ordem = '', timer, focoModal = null;
+let produtos = [], categorias = [], categoria = '', ordem = '', timer, focoModal = null, produtoModal = null, qtdModal = 1;
 const estado = {sacola:{}, favoritos:[], pedidos:[]};
 try {
   const salvo = JSON.parse(localStorage.getItem('nexo-v1'));
@@ -150,7 +150,49 @@ function alterar(id,delta) {
   else delete estado.sacola[id];
   salvar();
   if (rota()==='carrinho') carrinho();
+  else if (delta > 1) avisar(delta + ' unidades adicionadas ao carrinho');
   else avisar('Produto adicionado ao carrinho');
+}
+function abrirDetalhe(p) {
+  produtoModal = p;
+  const noCarrinho = estado.sacola[p.id] || 0;
+  const restante = Math.max(0, p.estoque - noCarrinho);
+  qtdModal = restante > 0 ? 1 : 0;
+  const specs = p.descricao.split(/,\s+/).map(s => s.trim()).filter(Boolean);
+  const estoqueTexto = restante === 0
+    ? `${p.estoque} unidades em estoque · limite atingido no carrinho`
+    : noCarrinho > 0
+      ? `${p.estoque} unidades em estoque (${noCarrinho} no carrinho)`
+      : `${p.estoque} unidades em estoque`;
+  const favoritado = estado.favoritos.includes(p.id);
+  modal.innerHTML = `<button type="button" class="fechar" autofocus aria-label="Fechar" data-fechar>✕</button>
+    <div class="detalhe-midia">${foto(p)}</div>
+    <small>${texto(p.categoria)}</small>
+    <h2>${texto(p.nome)}</h2>
+    <strong class="preco">${dinheiro(p.centavos)}</strong>
+    <p class="detalhe-desc">${texto(p.descricao)}</p>
+    <div class="detalhe-specs">
+      <h3>Especificações disponíveis</h3>
+      <ul>
+        <li>Código: NEXO-${String(p.id).padStart(3, '0')}</li>
+        <li>Categoria: ${texto(p.categoria)}</li>
+        ${specs.map(s => `<li>${texto(s)}</li>`).join('')}
+      </ul>
+    </div>
+    <p class="detalhe-estoque" id="modal-estoque" aria-live="polite">${estoqueTexto}</p>
+    <div class="detalhe-compra">
+      <span>Quantidade</span>
+      <div class="qtd" role="group" aria-label="Selecionar quantidade">
+        <button type="button" aria-label="Diminuir quantidade" data-modal-qtd="-1" ${restante === 0 ? 'disabled' : ''}>−</button>
+        <span id="modal-qtd" aria-live="polite">${qtdModal}</span>
+        <button type="button" aria-label="Aumentar quantidade" data-modal-qtd="1" ${restante === 0 ? 'disabled' : ''}>+</button>
+      </div>
+    </div>
+    <div class="detalhe-acoes">
+      <button type="button" class="principal" data-add="${p.id}" data-origem="modal" ${restante === 0 ? 'disabled' : ''}>${restante === 0 ? 'Limite em estoque atingido' : 'Adicionar ao carrinho'}</button>
+      <button type="button" class="fav fav-modal" data-fav="${p.id}" aria-label="Favoritar ${texto(p.nome)}" aria-pressed="${favoritado}">${icone('salvos')}</button>
+    </div>`;
+  modal.showModal();
 }
 function clicouFora(dialogo, e) {
   if (e.target !== dialogo || (!e.clientX && !e.clientY)) return false;
@@ -181,6 +223,7 @@ modal.onclick = e => {
 modal.onclose = () => {
   if (focoModal?.isConnected) focoModal.focus?.();
   focoModal = null;
+  produtoModal = null;
 };
 
 function escolherCategoria(nome) {
@@ -198,17 +241,37 @@ document.addEventListener('click', e=>{
     const p = produtos.find(p=>p.id===Number(d.ver));
     if (!p) return;
     focoModal = botao;
-    modal.innerHTML=`<button class="fechar" autofocus aria-label="Fechar" data-fechar>✕</button>${foto(p)}<small>${texto(p.categoria)}</small>
-    <h2>${texto(p.nome)}</h2><p>${texto(p.descricao)}<br>${p.estoque} em estoque</p>
-    <strong class="preco">${dinheiro(p.centavos)}</strong><button class="principal" data-add="${p.id}">Adicionar ao carrinho</button>`;
-    modal.showModal();
+    abrirDetalhe(p);
   }
+  if(d.modalQtd && produtoModal) {
+    const delta = Number(d.modalQtd);
+    const restante = Math.max(0, produtoModal.estoque - (estado.sacola[produtoModal.id] || 0));
+    const avisoEstoque = $('#modal-estoque');
+    if (restante === 0 || (delta > 0 && qtdModal >= restante)) {
+      const msg = 'Limite em estoque: ' + produtoModal.estoque;
+      if (avisoEstoque) {
+        avisoEstoque.textContent = msg;
+        avisoEstoque.classList?.add?.('detalhe-limite');
+      }
+      return avisar(msg);
+    }
+    qtdModal = Math.max(1, Math.min(restante, qtdModal + delta));
+    const visor = $('#modal-qtd');
+    if (visor) visor.textContent = qtdModal;
+    avisoEstoque?.classList?.remove?.('detalhe-limite');
+    return;
+  }
+  const passoAdd = d.add ? (d.origem === 'modal' ? qtdModal : 1) : -1;
   if('fechar' in d || d.add) modal.close();
-  if(d.add || d.menos) alterar(Number(d.add||d.menos),d.add?1:-1);
+  if(d.add || d.menos) {
+    if (passoAdd !== 0) alterar(Number(d.add||d.menos), passoAdd);
+  }
   if(d.fav) {
     const id=Number(d.fav), ids=estado.favoritos;
     estado.favoritos=ids.includes(id)?ids.filter(n=>n!==id):[...ids,id];
-    botao.setAttribute('aria-pressed',estado.favoritos.includes(id));
+    const ativo = estado.favoritos.includes(id);
+    botao.setAttribute('aria-pressed', ativo);
+    document.querySelectorAll(`button[data-fav="${id}"]`).forEach(el => el.setAttribute('aria-pressed', ativo));
     salvar();
     if(rota()==='salvos') render();
   }
