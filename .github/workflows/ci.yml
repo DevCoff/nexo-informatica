@@ -59,9 +59,10 @@ jobs:
           echo "playwright_mm=${PW_MM}" >> "$GITHUB_OUTPUT"
           echo "Dependências compatíveis: PHP 8.3.x Apache, MySQL 8.4 LTS, Playwright Python ${PW_VER} (faixa compatível Node ${PW_MM}.x)."
 
-      - name: Verificar sintaxe PHP
+      - name: Verificar sintaxe PHP e testes unitários de sessão
         run: |
           find banco src public testes -name '*.php' -print0 | xargs -0 -n1 php -l
+          php testes/sessao.php
 
       - name: Construir versão portátil e rodar testes de lógica Node
         run: |
