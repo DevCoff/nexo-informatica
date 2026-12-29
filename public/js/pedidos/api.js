@@ -7,6 +7,7 @@
   let geracao = 0;
   let geracaoSessao = 0;
   let checkoutChave = { assinatura: '', chave: '' };
+  const confirmacoesProcessadas = new Set();
 
   function obterCsrf() {
     return root.NexoConta?.csrf?.() || '';
@@ -40,8 +41,21 @@
     return checkoutChave.chave;
   }
 
-  function limparChaveCheckout() {
-    checkoutChave = { assinatura: '', chave: '' };
+  function limparChaveCheckout(chaveEsperada = '') {
+    if (!chaveEsperada || checkoutChave.chave === chaveEsperada) {
+      checkoutChave = { assinatura: '', chave: '' };
+    }
+  }
+
+  function jaProcessouConfirmacao(chave, codigoPedido = '') {
+    if (chave && confirmacoesProcessadas.has('k:' + chave)) return true;
+    if (codigoPedido && confirmacoesProcessadas.has('p:' + codigoPedido)) return true;
+    return false;
+  }
+
+  function marcarConfirmacaoProcessada(chave, codigoPedido = '') {
+    if (chave) confirmacoesProcessadas.add('k:' + chave);
+    if (codigoPedido) confirmacoesProcessadas.add('p:' + codigoPedido);
   }
 
   function proximaGeracao() {
@@ -80,6 +94,7 @@
     geracaoSessao++;
     proximaGeracao();
     limparChaveCheckout();
+    confirmacoesProcessadas.clear();
     enderecosCache = [];
     avisoGlobalPedidos = '';
   }
@@ -92,6 +107,8 @@
     assinaturaCheckout,
     obterChaveCheckout,
     limparChaveCheckout,
+    jaProcessouConfirmacao,
+    marcarConfirmacaoProcessada,
     proximaGeracao,
     geracaoAtual: () => geracao,
     geracaoSessaoAtual: () => geracaoSessao,

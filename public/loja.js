@@ -85,7 +85,15 @@ function revisao() {
       obterItensCarrinho: () => lista().map(p => ({ ...p, quantidade: estado.sacola[p.id] })),
       obterTotal: total,
       mostrarCarrinhoVazio: carrinho,
-      limparSacola: () => { estado.sacola = {}; salvar(); },
+      limparSacola: itensConfirmados => {
+        if (Array.isArray(itensConfirmados) && itensConfirmados.length) {
+          sacolaApi.consumirItens(estado.sacola, itensConfirmados);
+        } else {
+          estado.sacola = {};
+        }
+        salvar();
+        if (rota() === 'carrinho') carrinho();
+      },
       recarregarCatalogo: recarregarCatalogoOnline,
     });
     return;

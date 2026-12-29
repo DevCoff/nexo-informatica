@@ -81,6 +81,17 @@
       + (lista || '<p>Nenhum pedido simulado neste navegador.</p>');
   }
 
+  function consumirItens(sacola, itensConfirmados) {
+    for (const item of itensConfirmados || []) {
+      const id = Number(item.id || item.produto_id);
+      const qtd = Number(item.quantidade || 0);
+      if (!Number.isInteger(id) || !Number.isInteger(qtd) || qtd <= 0) continue;
+      const restante = (sacola[id] || 0) - qtd;
+      if (restante > 0) sacola[id] = restante;
+      else delete sacola[id];
+    }
+  }
+
   function registrarPedidoLocal(estado, itens, totalCentavos) {
     estado.pedidos.unshift({
       data: new Date().toLocaleString('pt-BR'),
@@ -97,6 +108,7 @@
     totalSacola,
     contarItens,
     sincronizarEstado,
+    consumirItens,
     renderCarrinho,
     renderRevisaoOffline,
     renderPedidosOffline,

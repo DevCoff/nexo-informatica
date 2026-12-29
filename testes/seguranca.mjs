@@ -266,9 +266,12 @@ try {
 
     // 4c. Checkout com resposta atrasada + navegação de ida e volta + reenvio: mesma chave de idempotência, 1 pedido e carrinho consistente
     await entrar(pageA1, emailA, senhaNova);
+    const catC = await pageA1.evaluate(async () => (await fetch('catalogo.php')).json());
+    const prodC = catC.find(p => Number(p.estoque) >= 1);
+    exigir(Boolean(prodC), 'Catálogo de teste precisa de ao menos 1 produto com estoque >= 1 para 4c');
     await pageA1.goto(`${BASE}/#catalogo`, { waitUntil: 'networkidle' });
-    await pageA1.waitForSelector('[data-add="2"]', { timeout: 10000 });
-    await pageA1.click('[data-add="2"]');
+    await pageA1.waitForSelector(`[data-add="${prodC.id}"]`, { timeout: 10000 });
+    await pageA1.click(`[data-add="${prodC.id}"]`);
     await pageA1.goto(`${BASE}/#revisao`, { waitUntil: 'networkidle' });
     await pageA1.waitForSelector('#chk-confirmar', { timeout: 10000 });
 
@@ -306,7 +309,7 @@ try {
 
     // Cliente navega para #catalogo antes da resposta chegar, depois retorna a #revisao e tenta confirmar novamente
     await pageA1.evaluate(() => { location.hash = '#catalogo'; });
-    await pageA1.waitForSelector('[data-add="2"]', { timeout: 10000 });
+    await pageA1.waitForSelector(`[data-add="${prodC.id}"]`, { timeout: 10000 });
     await pageA1.evaluate(() => { location.hash = '#revisao'; });
     await pageA1.waitForSelector('#chk-confirmar', { timeout: 10000 });
     await pageA1.check('#chk-confirmar');
@@ -323,11 +326,118 @@ try {
     exigir((pedidosPosReenvio.pedidos || []).length === 1, `Esperado exatamente 1 pedido (sem duplicação), encontrou ${(pedidosPosReenvio.pedidos || []).length}`);
     const itensCarrinhoPos = await pageA1.textContent('#itens');
     exigir(itensCarrinhoPos.trim() === '0', `Carrinho deveria estar zerado após confirmação, obteve ${itensCarrinhoPos}`);
+    console.log('4c. Checkout com resposta atrasada, retorno e reenvio idempotente (1 pedido, mesma chave, carrinho 0) OK');
+
+    // 4d. Resposta atrasada preserva outro produto adicionado, aumento de quantidade do mesmo produto e ignora resposta repetida
+    const catD = await pageA1.evaluate(async () => (await fetch('catalogo.php')).json());
+    const aptosD = catD.filter(p => Number(p.estoque) >= 4);
+    exigir(aptosD.length >= 2, 'Catálogo de teste precisa de ao menos 2 produtos com estoque >= 4 para 4d');
+    const idD1 = aptosD[0].id;
+    const idD2 = aptosD[1].id;
+
+    await pageA1.evaluate(() => { location.hash = '#catalogo'; });
+    await pageA1.waitForSelector(`[data-add="${idD1}"]`, { timeout: 10000 });
+    await pageA1.click(`[data-add="${idD1}"]`);
+    await pageA1.evaluate(() => { location.hash = '#revisao'; });
+    await pageA1.waitForSelector('#chk-confirmar', { timeout: 10000 });
+
+    let liberarAtrasoD1, avisarAtrasoD1, marcarD1Entregue;
+    const atrasoD1Liberado = new Promise(resolve => { liberarAtrasoD1 = resolve; });
+    const atrasoD1Aprovado = new Promise(resolve => { avisarAtrasoD1 = resolve; });
+    const atrasoD1Entregue = new Promise(resolve => { marcarD1Entregue = resolve; });
+    let interceptouD1 = false;
+    await pageA1.route('**/pedidos.php', async route => {
+      if (route.request().method() === 'POST' && !interceptouD1) {
+        interceptouD1 = true;
+        const realResp = await route.fetch();
+        const realBody = await realResp.body();
+        exigir(realResp.status() === 201, `POST 4d-1 deveria retornar 201, obteve ${realResp.status()}`);
+        avisarAtrasoD1();
+        await atrasoD1Liberado;
+        await route.fulfill({ response: realResp, body: realBody });
+        marcarD1Entregue();
+        return;
+      }
+      await route.continue();
+    });
+
+    await pageA1.check('#chk-confirmar');
+    await pageA1.click('#chk-finalizar');
+    await atrasoD1Aprovado;
+
+    // Antes da resposta chegar: volta ao catálogo, adiciona outro produto (idD2) e aumenta quantidade do mesmo produto (idD1 -> 2)
+    await pageA1.evaluate(() => { location.hash = '#catalogo'; });
+    await pageA1.waitForSelector(`[data-add="${idD2}"]`, { timeout: 10000 });
+    await pageA1.click(`[data-add="${idD2}"]`);
+    await pageA1.click(`[data-add="${idD1}"]`);
+    const itensAntesD1 = (await pageA1.textContent('#itens')).trim();
+    exigir(itensAntesD1 === '3', `Sacola deveria ter 3 itens antes da resposta atrasada, obteve ${itensAntesD1}`);
+
+    liberarAtrasoD1();
+    await atrasoD1Entregue;
+    await pageA1.unroute('**/pedidos.php');
+    await pageA1.waitForFunction(() => document.querySelector('#itens')?.textContent?.trim() === '2', null, { timeout: 10000 });
+    const sacolaPosD1 = await pageA1.evaluate(() => JSON.parse(localStorage.getItem('nexo-v1') || '{}').sacola || {});
+    exigir(sacolaPosD1[idD1] === 1 && sacolaPosD1[idD2] === 1, `Resposta atrasada deveria consumir apenas 1 un. de ${idD1}, preservando {${idD1}:1,${idD2}:1}; obteve ${JSON.stringify(sacolaPosD1)}`);
+
+    // Parte 2 de 4d: resposta repetida da mesma confirmação não deve descontar novamente item adicionado depois
+    await pageA1.evaluate(() => { location.hash = '#revisao'; });
+    await pageA1.waitForSelector('#chk-confirmar', { timeout: 10000 });
+    let liberarAtrasoD2, avisarAtrasoD2, marcarD2Entregue;
+    const atrasoD2Liberado = new Promise(resolve => { liberarAtrasoD2 = resolve; });
+    const atrasoD2Aprovado = new Promise(resolve => { avisarAtrasoD2 = resolve; });
+    const atrasoD2Entregue = new Promise(resolve => { marcarD2Entregue = resolve; });
+    let interceptouD2 = false;
+    await pageA1.route('**/pedidos.php', async route => {
+      if (route.request().method() === 'POST' && !interceptouD2) {
+        interceptouD2 = true;
+        const realResp = await route.fetch();
+        const realBody = await realResp.body();
+        exigir(realResp.status() === 201, `POST 4d-2 deveria retornar 201, obteve ${realResp.status()}`);
+        avisarAtrasoD2();
+        await atrasoD2Liberado;
+        await route.fulfill({ response: realResp, body: realBody });
+        marcarD2Entregue();
+        return;
+      }
+      await route.continue();
+    });
+
+    await pageA1.check('#chk-confirmar');
+    await pageA1.click('#chk-finalizar');
+    await atrasoD2Aprovado;
+
+    // Reenvio idempotente conclui e consome {idD1:1, idD2:1}; cliente então adiciona idD2 novamente antes da 1ª resposta chegar
+    await pageA1.evaluate(() => { location.hash = '#catalogo'; });
+    await pageA1.waitForSelector(`[data-add="${idD2}"]`, { timeout: 10000 });
+    await pageA1.evaluate(() => { location.hash = '#revisao'; });
+    await pageA1.waitForSelector('#chk-confirmar', { timeout: 10000 });
+    await pageA1.check('#chk-confirmar');
+    await pageA1.click('#chk-finalizar');
+    await pageA1.waitForFunction(() => location.hash === '#pedidos', null, { timeout: 10000 });
+
+    await pageA1.evaluate(() => { location.hash = '#catalogo'; });
+    await pageA1.waitForSelector(`[data-add="${idD2}"]`, { timeout: 10000 });
+    await pageA1.click(`[data-add="${idD2}"]`);
+    exigir((await pageA1.textContent('#itens')).trim() === '1', `Item ${idD2} deveria estar na sacola antes da resposta repetida`);
+
+    liberarAtrasoD2();
+    await atrasoD2Entregue;
+    await pageA1.unroute('**/pedidos.php');
+    // Garante via round-trip que microtasks/handlers da resposta repetida já finalizaram sem remover o item idD2
+    await pageA1.evaluate(() => new Promise(r => setTimeout(r, 150)));
+    const sacolaPosD2 = await pageA1.evaluate(() => JSON.parse(localStorage.getItem('nexo-v1') || '{}').sacola || {});
+    exigir(sacolaPosD2[idD2] === 1 && !sacolaPosD2[idD1], `Resposta repetida não deveria descontar item ${idD2} novamente; obteve ${JSON.stringify(sacolaPosD2)}`);
+
+    // Limpa item idD2 da sacola antes de seguir para o teste de logout
+    await pageA1.evaluate(() => { location.hash = '#carrinho'; });
+    await pageA1.waitForSelector(`[data-menos="${idD2}"]`, { timeout: 10000 });
+    await pageA1.click(`[data-menos="${idD2}"]`);
 
     await pageA1.goto(`${BASE}/#conta`, { waitUntil: 'networkidle' });
     await pageA1.click('#conta-sair');
     await pageA1.waitForSelector('#form-login', { timeout: 10000 });
-    console.log('4c. Checkout com resposta atrasada, retorno e reenvio idempotente (1 pedido, mesma chave, carrinho 0) OK');
+    console.log('4d. Checkout atrasado preserva novo produto, aumento de quantidade e ignora confirmação repetida OK');
 
     // 5. Logout sem conexão: bloqueia área privada localmente, mantém bloqueio após reload/reabertura e conclui ao reconectar
     await entrar(pageA1, emailA, senhaNova);
