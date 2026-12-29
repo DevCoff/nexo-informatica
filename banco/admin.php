@@ -69,9 +69,29 @@ function promover_admin(PDO $db, string $email): array
     ];
 }
 
+function ler_opcoes_cli(array $args): array
+{
+    $opcoes = [];
+    $total = count($args);
+    for ($i = 2; $i < $total; $i++) {
+        $arg = $args[$i];
+        if (!str_starts_with($arg, '--')) {
+            continue;
+        }
+        $semPrefixo = substr($arg, 2);
+        if (str_contains($semPrefixo, '=')) {
+            [$chave, $valor] = explode('=', $semPrefixo, 2);
+            $opcoes[trim($chave)] = $valor;
+        } elseif ($i + 1 < $total && !str_starts_with($args[$i + 1], '--')) {
+            $opcoes[trim($semPrefixo)] = $args[++$i];
+        }
+    }
+    return $opcoes;
+}
+
 if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     $comando = $argv[1] ?? '';
-    $opcoes = getopt('', ['nome:', 'email:']);
+    $opcoes = ler_opcoes_cli($argv);
     $email = is_string($opcoes['email'] ?? null) ? $opcoes['email'] : '';
 
     try {
