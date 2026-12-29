@@ -19,9 +19,19 @@ Abra [localhost:8080](http://localhost:8080). Sem configurar o banco, a página 
 Se preferir Docker:
 
 ```sh
-docker build -t nexo .
-docker run --rm -p 127.0.0.1:8080:80 nexo
+docker build -t nexo-informatica .
+docker run --rm -p 127.0.0.1:8080:80 nexo-informatica
 ```
+
+O contêiner também respeita a variável de ambiente `PORT` e faz bind em `0.0.0.0`, ficando pronto para publicação direta no Render com o catálogo JSON padrão (sem exigir banco de dados ou credenciais no código).
+
+## Publicação no Render
+
+- Tipo de serviço: **Web Service** (ambiente **Docker**).
+- Branch: `main`.
+- Sem variáveis de ambiente, a aplicação funciona com o catálogo em `public/produtos.json`.
+- A porta é configurada automaticamente pela variável `PORT` injetada pelo Render.
+- Quando houver um banco MySQL disponível, basta definir `DB_HOST`, `DB_USER`, `DB_PASSWORD` (e opcionalmente `DB_PORT` e `DB_NAME`) no painel de variáveis de ambiente do Render.
 
 ## Usando MySQL
 
@@ -40,7 +50,7 @@ node montar.mjs
 node testes/logica.mjs
 ```
 
-Para testar a navegação em sete larguras de tela, use um ambiente Python com Playwright:
+Para testar a navegação e a responsividade nas seis resoluções de referência (`320×568`, `390×844`, `412×915`, `768×1024`, `1366×768` e `1920×1080`), use um ambiente Python com Playwright:
 
 ```sh
 python -m pip install playwright
