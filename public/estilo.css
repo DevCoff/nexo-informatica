@@ -1,4 +1,5 @@
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 :root{--escuro:#102338;--verde:#006955;--menta:#82efca;--linha:#dce2e6}
 body{margin:0;background:#f6f8fa;color:var(--escuro);font:16px/1.45 system-ui,sans-serif}
 header,nav{background:var(--escuro);color:white}
