@@ -8,6 +8,16 @@ Este documento descreve como exportar, verificar e restaurar o banco de dados da
 - `.gitignore` e `.dockerignore` ignoram `backups/`, `*.sql.bak`, `*.dump.sql` e `*.sha256`.
 - Nunca passe senhas em argumentos CLI (`-pSENHA`); utilize exclusivamente variáveis de ambiente (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL`, `DB_SSL_CA`, `DB_SSL_VERIFY`).
 - Não copie dados reais de produção para ambientes de desenvolvimento ou testes; valide restaurações apenas com dados fictícios em banco isolado.
+- **Permissões locais:** restrinja a leitura dos arquivos de backup somente ao proprietário (`chmod 600 arquivo.sql arquivo.sql.sha256` no Linux/macOS ou ACL NTFS restrita ao usuário no Windows).
+- **Integridade vs. confidencialidade:** o checksum `.sha256` verifica apenas **integridade** (se o arquivo não foi corrompido ou alterado), mas não oculta o conteúdo do `.sql`. Para confidencialidade em repouso ou cópia externa, criptografe o dump com ferramenta consolidada (nunca criptografia própria):
+
+```sh
+# Exemplo com age (chave pública/passphrase)
+age -p -o ../backups/nexo-completo.sql.age ../backups/nexo-completo.sql
+
+# Exemplo alternativo com GnuPG (AES-256)
+gpg --symmetric --cipher-algo AES256 --output ../backups/nexo-completo.sql.gpg ../backups/nexo-completo.sql
+```
 
 ## Exportação lógica (`banco/backup.php`)
 
