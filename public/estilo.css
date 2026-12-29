@@ -269,3 +269,63 @@ button:disabled{opacity:.65;cursor:not-allowed;filter:none}
 .bloco-conta{border-top:1px solid var(--linha);padding-top:18px;margin-top:18px}
 .bloco-conta h2{font-size:18px;margin:0 0 4px}
 .dica-campo{margin:0 0 6px;font-size:13px;color:#526376}
+
+/* Painel administrativo */
+.admin-shell{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;align-items:start}
+.admin-sidebar{background:white;border:1px solid var(--linha);border-radius:18px;padding:16px}
+.admin-sidebar small{display:block;margin:0 0 10px 8px}
+.admin-nav{display:flex;background:transparent;color:var(--escuro);flex-direction:column;align-items:stretch;gap:6px;padding:0}
+.admin-nav button,.admin-nav a{display:flex;align-items:center;justify-content:flex-start;min-height:44px;padding:0 12px;border-radius:12px;font-size:14px;font-weight:650;color:var(--escuro);background:transparent}
+.admin-nav button[aria-current=page]{background:#e3faf2;color:var(--verde)}
+.admin-nav button:hover,.admin-nav a:hover{background:#eef8f4;color:var(--verde);filter:none}
+.admin-voltar{border-top:1px solid var(--linha);margin-top:8px;padding-top:10px}
+.admin-conteudo{max-width:none;margin:0}
+.admin-topo{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.admin-topo h1,.admin-topo h2{margin:4px 0 0}
+.admin-topo .principal{width:fit-content;margin-top:0}
+.admin-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.admin-kpi{background:#f6f8fa;border:1px solid var(--linha);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:4px}
+.admin-kpi span{font-size:13px;color:#526376;font-weight:600}
+.admin-kpi strong{font-size:28px;letter-spacing:-.04em;color:var(--escuro)}
+.admin-kpi small{text-transform:none;letter-spacing:0;font-weight:600;color:#526376;font-size:12px}
+.kpi-aviso{background:#fffaf0;border-color:#ebd39d}
+.kpi-alerta{background:#fff4f6;border-color:#e6a8b3}
+.admin-filtros{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:10px;margin:0 0 18px}
+.admin-filtros input{border:1px solid var(--linha);border-radius:12px;background:#f9fbfc;padding:0 12px}
+.admin-lista{display:flex;flex-direction:column;gap:10px}
+.admin-item{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;align-items:center;background:#f9fbfc;border:1px solid var(--linha);border-radius:14px;padding:12px}
+.admin-inativo{opacity:.72}
+.admin-item img{width:64px;height:52px;object-fit:contain;background:white;border-radius:10px;padding:4px}
+.admin-item-cabecalho{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.admin-item-info p{margin:4px 0 0;font-size:13px;color:#526376}
+.admin-item-lado{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.admin-item-acoes{display:flex;gap:8px;flex-wrap:wrap}
+.badge{font-size:11px;font-weight:700;padding:3px 8px;border-radius:20px}
+.badge-ok{background:#e3faf2;color:var(--verde)}
+.badge-aviso{background:#fff2d6;color:#7a4e00}
+.badge-erro{background:#ffe5ea;color:#931b30}
+.badge-neutro{background:#e7edf0;color:#4a5a6a}
+.admin-paginacao{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:18px;flex-wrap:wrap}
+.admin-form{background:#f6f8fa;border:1px solid var(--linha);border-radius:16px;padding:18px;margin-bottom:20px}
+.admin-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.admin-img-select{display:flex;align-items:center;gap:10px}
+.admin-img-select img{width:48px;height:44px;object-fit:contain;background:white;border:1px solid var(--linha);border-radius:10px;padding:4px;flex:none}
+.admin-img-select select{flex:1}
+.admin-check{display:flex;align-items:center;gap:8px;min-height:46px;font-weight:600;font-size:14px;cursor:pointer}
+.admin-check input{width:18px;height:18px;min-height:unset}
+@media(max-width:960px){
+  .admin-shell{grid-template-columns:1fr}
+  .admin-nav{flex-direction:row;flex-wrap:wrap}
+  .admin-voltar{border-top:0;margin-top:0;padding-top:0;margin-left:auto}
+  .admin-filtros{grid-template-columns:1fr 1fr}
+  .admin-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:700px){
+  .admin-filtros,.admin-form-grid{grid-template-columns:1fr}
+  .admin-item{grid-template-columns:52px minmax(0,1fr)}
+  .admin-item-lado{grid-column:1 / -1;flex-direction:row;justify-content:space-between;align-items:center;width:100%}
+  .admin-topo .principal{width:100%}
+}
+@media(max-width:360px){
+  .admin-kpis{grid-template-columns:1fr}
+}

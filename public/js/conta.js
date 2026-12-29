@@ -153,6 +153,7 @@
         </form>
 
         <div class="acoes-rodape">
+          ${sessao.usuario.papel === 'admin' ? '<a class="acao principal" href="#admin">Abrir painel admin</a>' : ''}
           <a class="link" href="#salvos">Ver meus favoritos</a>
           <a class="link" href="#catalogo">Voltar ao catálogo</a>
         </div>
