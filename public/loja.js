@@ -85,11 +85,28 @@ function painel(titulo,corpo) {
   tela.innerHTML = `<section class="painel"><h1>${titulo}</h1>${corpo}<a class="link" href="#catalogo">Voltar ao catálogo</a></section>`;
 }
 function inicio() {
-  tela.innerHTML = `<section class="hero"><small>Headphone Orbit</small>
-    <h1>Seu som,<br>sem fios.</h1><p>Até 40 h de bateria</p>
-    <button class="principal" data-ver="1">Ver produto →</button><img src="img/fone.svg" alt=""></section>
-    <div class="categorias">${categorias.map(c=>`<button data-cat="${texto(c)}">${icone(c)}${texto(c)}</button>`).join('')}</div>
-    <div class="flex titulo"><h2>Em destaque</h2><a href="#catalogo">Ver todos →</a></div>${grade(produtos.slice(0,8))}`;
+  const destaque = produtos.find(p => p.id === 1 && p.estoque > 0)
+    || produtos.find(p => p.estoque > 0)
+    || produtos[0];
+  let banner;
+  if (destaque && destaque.id === 1) {
+    banner = `<section class="hero"><small>Headphone Orbit</small>
+      <h1>Seu som,<br>sem fios.</h1><p>Até 40 h de bateria</p>
+      <button class="principal" data-ver="1">Ver produto →</button><img src="img/fone.svg" alt=""></section>`;
+  } else if (destaque) {
+    banner = `<section class="hero"><small>${texto(destaque.categoria)}</small>
+      <h1>${texto(destaque.nome)}</h1><p>${texto(destaque.descricao)}</p>
+      <button class="principal" data-ver="${destaque.id}">Ver produto →</button>${foto(destaque)}</section>`;
+  } else {
+    banner = `<section class="hero"><small>Nexo Informática</small>
+      <h1>Tecnologia,<br>sem complicação.</h1><p>Catálogo em atualização no momento.</p>
+      <a class="acao principal" href="#sobre">Sobre a Nexo →</a><img src="img/fone.svg" alt=""></section>`;
+  }
+  const vitrine = produtos.length
+    ? `<div class="categorias">${categorias.map(c=>`<button data-cat="${texto(c)}">${icone(c)}${texto(c)}</button>`).join('')}</div>
+      <div class="flex titulo"><h2>Em destaque</h2><a href="#catalogo">Ver todos →</a></div>${grade(produtos.slice(0,8))}`
+    : '<p class="titulo">Nenhum produto disponível no catálogo no momento.</p>';
+  tela.innerHTML = banner + vitrine;
 }
 const normalizar = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 function catalogo() {
@@ -178,8 +195,12 @@ function render() {
             if (document.body.dataset.modo === 'portatil') return;
             const res = await fetch(document.body.dataset.catalogo || 'produtos.json');
             if (res.ok) {
-              produtos = await res.json();
-              categorias = [...new Set(produtos.map(p => p.categoria))];
+              const novos = await res.json();
+              if (favoritosConta !== null && window.NexoConta) {
+                const sess = await window.NexoConta.carregarSessao();
+                if (sess.autenticado) favoritosConta = sess.favoritos;
+              }
+              sincronizarCatalogo(novos);
             }
           }
         });
@@ -188,11 +209,30 @@ function render() {
     default: inicio();
   }
 }
+function sincronizarCatalogo(novosProdutos) {
+  produtos = novosProdutos;
+  categorias = [...new Set(produtos.map(p => p.categoria))];
+  const porId = new Map(produtos.map(p => [p.id, p]));
+  for (const id of Object.keys(estado.sacola)) {
+    const p = porId.get(Number(id));
+    if (!p || p.estoque <= 0 || estado.sacola[id] <= 0) delete estado.sacola[id];
+    else estado.sacola[id] = Math.min(p.estoque, estado.sacola[id]);
+  }
+  estado.favoritos = estado.favoritos.filter(id => porId.has(id));
+  if (favoritosConta !== null) {
+    favoritosConta = favoritosConta.filter(id => porId.has(id));
+  }
+  $('#atalhos').innerHTML = categorias.map(c =>
+    `<button data-cat="${texto(c)}">${icone(c)}${texto(c)}<span>${produtos.filter(p => p.categoria === c).length}</span></button>`
+  ).join('');
+  salvar();
+}
 function alterar(id,delta) {
   const produto = produtos.find(p=>p.id===id);
   if (!produto) return;
   const qtd = (estado.sacola[id]||0)+delta;
   if (!Number.isInteger(qtd)) return;
+  if (produto.estoque <= 0 && delta > 0) return avisar('Produto sem estoque disponível');
   if (qtd>produto.estoque) return avisar('Limite em estoque: '+produto.estoque);
   if(qtd>0) estado.sacola[id]=qtd;
   else delete estado.sacola[id];
@@ -207,11 +247,13 @@ function abrirDetalhe(p) {
   const restante = Math.max(0, p.estoque - noCarrinho);
   qtdModal = restante > 0 ? 1 : 0;
   const specs = p.descricao.split(/,\s+/).map(s => s.trim()).filter(Boolean);
-  const estoqueTexto = restante === 0
-    ? `${p.estoque} unidades em estoque · limite atingido no carrinho`
-    : noCarrinho > 0
-      ? `${p.estoque} unidades em estoque (${noCarrinho} no carrinho)`
-      : `${p.estoque} unidades em estoque`;
+  const estoqueTexto = p.estoque === 0
+    ? 'Produto sem estoque no momento'
+    : restante === 0
+      ? `${p.estoque} unidades em estoque · limite atingido no carrinho`
+      : noCarrinho > 0
+        ? `${p.estoque} unidades em estoque (${noCarrinho} no carrinho)`
+        : `${p.estoque} unidades em estoque`;
   const favoritado = favoritosAtivos().includes(p.id);
   modal.innerHTML = `<button type="button" class="fechar" autofocus aria-label="Fechar" data-fechar>✕</button>
     <div class="detalhe-midia">${foto(p)}</div>
@@ -380,21 +422,13 @@ async function carregar(){
     const res=await fetch(document.body.dataset.catalogo || "produtos.json");
     if(!res.ok) throw Error();
     produtos=await res.json();
-    categorias=[...new Set(produtos.map(p=>p.categoria))];
-    for(const id of Object.keys(estado.sacola)){
-      const p=produtos.find(item=>item.id===Number(id));
-      if(!p || p.estoque<=0 || estado.sacola[id]<=0) delete estado.sacola[id];
-      else estado.sacola[id]=Math.min(p.estoque,estado.sacola[id]);
-    }
-    $('#atalhos').innerHTML=categorias.map(c=>
-      `<button data-cat="${texto(c)}">${icone(c)}${texto(c)}<span>${produtos.filter(p=>p.categoria===c).length}</span></button>`
-    ).join('');
     if (window.NexoConta) {
       const sess = await window.NexoConta.carregarSessao();
       if (sess.autenticado) favoritosConta = sess.favoritos;
       atualizarMenuConta();
     }
-    salvar();render();
+    sincronizarCatalogo(produtos);
+    render();
   }catch{ tela.innerHTML='<p>Não foi possível carregar o catálogo. Atualize a página para tentar novamente.</p>'; }
 }
 carregar();
