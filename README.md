@@ -2,6 +2,8 @@
 
 Uma loja de informática que estou desenvolvendo para o Projeto Prático IV do curso Técnico em Informática para Internet.
 
+Versão publicada: [nexo-informatica-4lj7.onrender.com](https://nexo-informatica-4lj7.onrender.com)
+
 Comecei pelo caminho de quem compra pelo celular. Dá para buscar um produto, abrir a ficha, guardar nos favoritos e revisar o carrinho antes de confirmar uma compra de teste. Para experimentar, busque por `mecanico` sem acento e adicione dois teclados T68. O total deve ser R$ 499,80.
 
 Os 50 produtos são fictícios. A loja não cobra, não envia mercadorias e não pede dados de cartão. O carrinho, os favoritos e os pedidos de teste ficam no navegador. Se você trocar de aparelho ou limpar os dados do site, não verá esse histórico.
