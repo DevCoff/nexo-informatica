@@ -10,7 +10,7 @@ O projeto mantém uma arquitetura enxuta em PHP, JavaScript puro e Docker, sem C
 | --- | --- | --- |
 | Docker (aplicação) | `Dockerfile` | Versão específica da série PHP 8.3 Apache (`php:8.3.x-apache-bookworm`). |
 | Docker Compose (banco local) | `compose.yaml` | Série LTS `mysql:8.4`. |
-| Pip (testes de interface) | `requirements.txt` | Versão fixa `playwright==X.Y.Z`, reutilizada também pelo Playwright Node no CI para manter Python e Node sincronizados no mesmo binário Chromium. |
+| Pip (testes de interface) | `requirements.txt` | Versão fixa `playwright==X.Y.Z`; no CI o Playwright Node usa a mesma versão quando disponível no npm ou o patch compatível `~X.Y.0`. |
 | GitHub Actions | `.github/workflows/*.yml` | Actions oficiais compatíveis com Node.js 24 (`@v7`, `@v9`). |
 
 ## Como o Dependabot funciona
