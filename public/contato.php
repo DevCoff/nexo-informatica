@@ -6,6 +6,7 @@ require_once __DIR__ . '/../src/sessao.php';
 require_once __DIR__ . '/../src/servicos/ContatoServico.php';
 
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Allow: POST');

@@ -97,11 +97,20 @@ try {
     }
 
     $acao = trim((string) ($entrada['acao'] ?? ''));
+    $chaveReauth = 'admin_reauth:' . (int) $usuarioAtivo['id'];
+
     if ($acao === 'reautenticar') {
+        $espera = login_espera_restante_conta($chaveReauth);
+        if ($espera > 0) {
+            header('Retry-After: ' . $espera);
+            responder_admin(429, ['ok' => false, 'mensagem' => 'Muitas tentativas de reautenticação. Aguarde alguns instantes e tente novamente.']);
+        }
         $senhaAtual = is_string($entrada['senha_atual'] ?? null) ? $entrada['senha_atual'] : '';
         if ($senhaAtual === '' || !password_verify($senhaAtual, $usuarioAtivo['senha_hash'])) {
+            login_registrar_falha_conta($chaveReauth);
             responder_admin(403, ['ok' => false, 'mensagem' => 'Senha administrativa incorreta.']);
         }
+        login_limpar_falhas_conta($chaveReauth);
         sessao_registrar_reauth();
         responder_admin(200, ['ok' => true, 'mensagem' => 'Reautenticação administrativa confirmada.']);
     }
@@ -112,14 +121,23 @@ try {
         || ($acao === 'atualizar_pedido' && trim((string) ($entrada['status'] ?? '')) === 'cancelado');
 
     if ($ehAcaoSensivel && !sessao_reauth_recente()) {
+        $espera = login_espera_restante_conta($chaveReauth);
+        if ($espera > 0) {
+            header('Retry-After: ' . $espera);
+            responder_admin(429, ['ok' => false, 'mensagem' => 'Muitas tentativas de confirmação administrativa. Aguarde alguns instantes e tente novamente.']);
+        }
         $senhaConf = is_string($entrada['senha_confirmacao'] ?? null) ? $entrada['senha_confirmacao'] : '';
         if ($senhaConf === '' || !password_verify($senhaConf, $usuarioAtivo['senha_hash'])) {
+            if ($senhaConf !== '') {
+                login_registrar_falha_conta($chaveReauth);
+            }
             responder_admin(403, [
                 'ok' => false,
                 'reautenticacao_necessaria' => true,
                 'mensagem' => 'Confirme sua senha de administrador para executar esta operação sensível.',
             ]);
         }
+        login_limpar_falhas_conta($chaveReauth);
         sessao_registrar_reauth();
     }
 
