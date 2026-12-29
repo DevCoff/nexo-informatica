@@ -25,18 +25,17 @@ if ($metodo === 'GET') {
     $usuarioId = sessao_usuario_id();
     $usuario = null;
     $favoritos = [];
+    $sessaoExpirada = false;
 
     if ($disponivel && $usuarioId !== null) {
         try {
             $db = conectar();
-            $repo = new UsuarioRepositorio($db);
-            $encontrado = $repo->buscarPorId($usuarioId);
-            if ($encontrado !== null && (int) $encontrado['ativo'] === 1) {
+            $encontrado = sessao_validar_usuario($db);
+            if ($encontrado !== null) {
                 $usuario = AutenticacaoServico::dadosPublicos($encontrado);
-                $favoritos = (new FavoritoRepositorio($db))->listarIdsPorUsuario($usuarioId);
+                $favoritos = (new FavoritoRepositorio($db))->listarIdsPorUsuario((int) $encontrado['id']);
             } else {
-                sessao_encerrar();
-                sessao_iniciar();
+                $sessaoExpirada = true;
                 $csrf = sessao_csrf();
             }
         } catch (Throwable $erro) {
@@ -49,6 +48,7 @@ if ($metodo === 'GET') {
         'ok' => true,
         'banco_disponivel' => $disponivel,
         'autenticado' => $usuario !== null,
+        'sessao_expirada' => $sessaoExpirada,
         'usuario' => $usuario,
         'favoritos' => $favoritos,
         'csrf' => $csrf,
@@ -108,7 +108,7 @@ try {
             responder($res['status'], $res['corpo']);
         }
         $usuario = $res['usuario'];
-        sessao_autenticar($usuario['id']);
+        sessao_autenticar($usuario['id'], $usuario['papel'], (int) ($res['sessao_versao'] ?? 1));
         $favoritos = $favRepo->mesclar($usuario['id'], $locais);
         responder(201, [
             'ok' => true,
@@ -121,25 +121,31 @@ try {
     }
 
     if ($acao === 'login') {
-        $chaveIp = 'ip:' . ip_requisicao();
+        $ipCliente = ip_requisicao();
+        $chaveIp = 'ip:' . $ipCliente;
         $emailNorm = is_string($entrada['email'] ?? null) ? strtolower(trim($entrada['email'])) : '';
-        $chaveConta = 'conta:' . $emailNorm . ':' . ip_requisicao();
-        if (login_limite_excedido($chaveIp, 15, 900) || ($emailNorm !== '' && login_limite_excedido($chaveConta, 6, 900))) {
-            responder(429, ['ok' => false, 'mensagem' => 'Muitas tentativas de login. Aguarde alguns minutos e tente novamente.']);
+        $esperaIp = login_espera_restante_janela($chaveIp, 15, 900);
+        $esperaConta = $emailNorm !== '' ? login_espera_restante_conta($emailNorm) : 0;
+        $espera = max($esperaIp, $esperaConta);
+        if ($espera > 0) {
+            header('Retry-After: ' . $espera);
+            responder(429, ['ok' => false, 'mensagem' => 'Muitas tentativas de login. Aguarde alguns instantes e tente novamente.']);
         }
 
         $res = $servico->autenticar($entrada);
         if ($res['status'] !== 200) {
             login_registrar_falha($chaveIp);
             if ($emailNorm !== '') {
-                login_registrar_falha($chaveConta);
+                login_registrar_falha_conta($emailNorm);
             }
             responder($res['status'], $res['corpo']);
         }
 
-        login_limpar_falhas($chaveConta);
+        if ($emailNorm !== '') {
+            login_limpar_falhas_conta($emailNorm);
+        }
         $usuario = $res['usuario'];
-        sessao_autenticar($usuario['id']);
+        sessao_autenticar($usuario['id'], $usuario['papel'], (int) ($res['sessao_versao'] ?? 1));
         $favoritos = $favRepo->mesclar($usuario['id'], $locais);
         responder(200, [
             'ok' => true,
@@ -151,10 +157,11 @@ try {
         ]);
     }
 
-    $usuarioId = sessao_usuario_id();
-    if ($usuarioId === null) {
-        responder(401, ['ok' => false, 'mensagem' => 'Entre na sua conta para continuar.']);
+    $usuarioAtivo = sessao_validar_usuario($db);
+    if ($usuarioAtivo === null) {
+        responder(401, ['ok' => false, 'sessao_expirada' => true, 'csrf' => sessao_csrf(), 'mensagem' => 'Sessão expirada ou encerrada. Entre novamente para continuar.']);
     }
+    $usuarioId = (int) $usuarioAtivo['id'];
 
     if ($acao === 'perfil') {
         $res = $servico->atualizarPerfil($usuarioId, $entrada);
@@ -173,11 +180,28 @@ try {
         if ($res['status'] !== 200) {
             responder($res['status'], $res['corpo']);
         }
-        sessao_regenerar();
+        sessao_regenerar((int) ($res['sessao_versao'] ?? 1));
         responder(200, [
             'ok' => true,
             'csrf' => sessao_csrf(),
-            'mensagem' => 'Senha alterada com sucesso.',
+            'mensagem' => $res['corpo']['mensagem'],
+        ]);
+    }
+
+    if ($acao === 'excluir_conta') {
+        $res = $servico->excluirConta($usuarioId, $entrada);
+        if ($res['status'] !== 200) {
+            responder($res['status'], $res['corpo']);
+        }
+        sessao_encerrar();
+        sessao_iniciar();
+        responder(200, [
+            'ok' => true,
+            'conta_excluida' => true,
+            'autenticado' => false,
+            'usuario' => null,
+            'csrf' => sessao_csrf(),
+            'mensagem' => $res['corpo']['mensagem'],
         ]);
     }
 

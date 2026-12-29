@@ -87,6 +87,9 @@ function aplicar_migracoes(PDO $db): void
     if (!coluna_existe($db, 'itens_pedido', 'produto_nome')) {
         $db->exec("ALTER TABLE itens_pedido ADD COLUMN produto_nome VARCHAR(120) NOT NULL DEFAULT '' AFTER produto_id");
     }
+    if (!coluna_existe($db, 'usuarios', 'sessao_versao')) {
+        $db->exec('ALTER TABLE usuarios ADD COLUMN sessao_versao INT UNSIGNED NOT NULL DEFAULT 1 AFTER ativo');
+    }
 }
 
 function localizar_catalogo_json(): string

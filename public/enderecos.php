@@ -27,7 +27,13 @@ if (!banco_configurado()) {
 }
 
 try {
-    $servico = new EnderecoServico(new EnderecoRepositorio(conectar()));
+    $db = conectar();
+    $usuarioAtivo = sessao_validar_usuario($db);
+    if ($usuarioAtivo === null) {
+        responder_enderecos(401, ['ok' => false, 'sessao_expirada' => true, 'mensagem' => 'Sessão expirada ou encerrada. Entre novamente para gerenciar endereços.']);
+    }
+    $usuarioId = (int) $usuarioAtivo['id'];
+    $servico = new EnderecoServico(new EnderecoRepositorio($db));
 
     if ($metodo === 'GET') {
         responder_enderecos(200, [

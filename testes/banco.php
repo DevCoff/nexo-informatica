@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../banco/conexao.php';
 require_once __DIR__ . '/../banco/importar.php';
 require_once __DIR__ . '/../banco/admin.php';
+require_once __DIR__ . '/../src/sessao.php';
 require_once __DIR__ . '/../src/servicos/ProdutoServico.php';
 require_once __DIR__ . '/../src/servicos/ContatoServico.php';
 require_once __DIR__ . '/../src/servicos/AutenticacaoServico.php';
@@ -35,7 +36,7 @@ $ipTesteHash = hash('sha256', $ipTeste);
 function limpar_dados_teste(PDO $db, string $ipTesteHash): void
 {
     $db->prepare('DELETE FROM contatos WHERE ip_hash = :h')->execute([':h' => $ipTesteHash]);
-    $db->prepare("DELETE FROM pedidos WHERE codigo = :c OR usuario_id IN (SELECT id FROM usuarios WHERE email IN ('cliente.teste@exemplo.invalid', 'auth.a@exemplo.invalid', 'auth.b@exemplo.invalid', 'auth.a.novo@exemplo.invalid', 'admin.teste@exemplo.invalid'))")->execute([':c' => 'PED-TESTE-0001']);
+    $db->prepare("DELETE FROM pedidos WHERE codigo = :c OR chave_idempotencia LIKE 'teste_idemp_%' OR usuario_id IN (SELECT id FROM usuarios WHERE email IN ('cliente.teste@exemplo.invalid', 'auth.a@exemplo.invalid', 'auth.b@exemplo.invalid', 'auth.a.novo@exemplo.invalid', 'admin.teste@exemplo.invalid'))")->execute([':c' => 'PED-TESTE-0001']);
     $db->prepare('DELETE FROM produtos WHERE id > 50')->execute();
     $db->prepare("DELETE FROM usuarios WHERE email IN ('cliente.teste@exemplo.invalid', 'auth.a@exemplo.invalid', 'auth.b@exemplo.invalid', 'auth.a.novo@exemplo.invalid', 'admin.teste@exemplo.invalid')")->execute();
 }
@@ -470,6 +471,126 @@ try {
     $listaAdminPed = $adminSrv->listarPedidos(['q' => $pedFluxo['corpo']['pedido']['codigo'], 'status' => 'entregue']);
     exigir($listaAdminPed['total'] === 1 && $adminSrv->dashboard()['metricas']['total_simulado_centavos'] >= 29990, 'Listagem/dashboard admin de pedidos falhou');
     echo "11. Endereços, checkout simulado, idempotência, histórico e gestão admin de pedidos OK\n";
+
+    // 12. Segurança de sessão (timeout configurável, sessao_versao, rehash) e exclusão segura de conta pelo cliente
+    exigir(sessao_limite_inatividade('admin') === 900, 'Timeout padrão admin deveria ser 900s');
+    exigir(sessao_limite_inatividade('cliente') === 3600, 'Timeout padrão cliente deveria ser 3600s');
+    putenv('SESSION_IDLE_ADMIN=600');
+    exigir(sessao_limite_inatividade('admin') === 600, 'Timeout configurável admin via env falhou');
+    putenv('SESSION_IDLE_ADMIN');
+
+    $userRepoSec = new UsuarioRepositorio($db);
+    $endRepoSec = new EnderecoRepositorio($db);
+    $uAntesTroca = $userRepoSec->buscarPorId($idA);
+    $versaoAntes = (int) ($uAntesTroca['sessao_versao'] ?? 0);
+    exigir($versaoAntes >= 2, 'Troca de senha anterior deveria ter incrementado sessao_versao');
+
+    $altSenha2 = $auth->alterarSenha($idA, [
+        'senha_atual' => 'nova frase segura 2026',
+        'nova_senha' => 'terceira frase segura 2026!',
+        'confirmacao' => 'terceira frase segura 2026!',
+    ]);
+    exigir($altSenha2['status'] === 200 && (int) ($altSenha2['sessao_versao'] ?? 0) === $versaoAntes + 1, 'sessao_versao não incrementou na troca de senha');
+
+    // Simula hash legado com custo menor para validar password_needs_rehash no login
+    $hashLegado = password_hash('terceira frase segura 2026!', PASSWORD_BCRYPT, ['cost' => 4]);
+    $db->prepare('UPDATE usuarios SET senha_hash = :h WHERE id = :id')->execute([':h' => $hashLegado, ':id' => $idA]);
+    $loginRehash = $auth->autenticar(['email' => 'auth.a.novo@exemplo.invalid', 'senha' => 'terceira frase segura 2026!']);
+    exigir($loginRehash['status'] === 200, 'Login com hash legado falhou');
+    $uPosRehash = $userRepoSec->buscarPorId($idA);
+    exigir($uPosRehash !== null && $uPosRehash['senha_hash'] !== $hashLegado, 'password_needs_rehash deveria atualizar o hash automaticamente no login');
+
+    // Exclusão bloqueada para administrador (403)
+    $exclAdmin = $auth->excluirConta($adminCriado['id'], [
+        'confirmacao_texto' => 'EXCLUIR',
+        'senha_atual' => 'senha admin segura 2026',
+    ]);
+    exigir($exclAdmin['status'] === 403, 'Administrador não deve poder ser excluído pela interface de conta');
+
+    // Exclusão rejeita confirmação ou senha inválidas (422)
+    $exclErrado = $auth->excluirConta($idA, [
+        'confirmacao_texto' => 'apagar',
+        'senha_atual' => 'senha incorreta qualquer',
+    ]);
+    exigir($exclErrado['status'] === 422, 'Exclusão deveria exigir EXCLUIR e senha válida');
+
+    // Exclusão legítima do cliente A: remove conta, endereços e favoritos, anonimiza endereço do pedido e preserva cliente B
+    $exclOk = $auth->excluirConta($idA, [
+        'confirmacao_texto' => 'EXCLUIR',
+        'senha_atual' => 'terceira frase segura 2026!',
+    ]);
+    exigir($exclOk['status'] === 200 && ($exclOk['corpo']['ok'] ?? false) === true, 'Exclusão da conta do cliente A falhou');
+    exigir($userRepoSec->buscarPorId($idA) === null, 'Usuário A deveria ter sido removido');
+    exigir(count($endRepoSec->listarPorUsuario($idA)) === 0, 'Endereços do usuário A deveriam ter sido removidos');
+    exigir(count($favRepo->listarIdsPorUsuario($idA)) === 0, 'Favoritos do usuário A deveriam ter sido removidos');
+    $stmtPedAnon = $db->prepare('SELECT usuario_id, endereco_resumo FROM pedidos WHERE id = :id');
+    $stmtPedAnon->execute([':id' => $pedido1['id']]);
+    $rowPedAnon = $stmtPedAnon->fetch();
+    exigir(
+        $rowPedAnon !== false
+        && $rowPedAnon['usuario_id'] === null
+        && str_contains((string) $rowPedAnon['endereco_resumo'], 'removido'),
+        'Pedido histórico do cliente excluído deveria preservar registro com endereço anonimizado'
+    );
+    exigir($userRepoSec->buscarPorId($idB) !== null, 'Exclusão de A não deve afetar cliente B');
+    echo "12. Segurança de sessão (timeout, sessao_versao, rehash) e exclusão segura de conta OK\n";
+
+    // 13. Identificação segura de IP (proxies confiáveis via X-Forwarded-For) e limitação/backoff de login
+    putenv('TRUSTED_PROXIES=none');
+    putenv('TRUSTED_PROXY_HOPS');
+    exigir(
+        ip_requisicao([
+            'REMOTE_ADDR' => '198.51.100.25',
+            'HTTP_X_FORWARDED_FOR' => '203.0.113.99',
+            'HTTP_TRUE_CLIENT_IP' => '203.0.113.88',
+            'HTTP_CF_CONNECTING_IP' => '203.0.113.77',
+        ]) === '198.51.100.25',
+        'Cabeçalhos encaminhados devem ser ignorados quando TRUSTED_PROXIES=none'
+    );
+
+    putenv('TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12');
+    exigir(
+        ip_requisicao([
+            'REMOTE_ADDR' => '10.20.30.40',
+            'HTTP_TRUE_CLIENT_IP' => '203.0.113.88',
+            'HTTP_CF_CONNECTING_IP' => '203.0.113.77',
+            'HTTP_X_FORWARDED_FOR' => '203.0.113.1, 198.51.100.55, 172.16.5.4',
+        ]) === '198.51.100.55',
+        'Proxy confiável deve ignorar True-Client-IP/CF-Connecting-IP não garantidos e ler X-Forwarded-For da direita para a esquerda'
+    );
+    putenv('TRUSTED_PROXY_HOPS=2');
+    exigir(
+        ip_requisicao([
+            'REMOTE_ADDR' => '10.20.30.40',
+            'HTTP_X_FORWARDED_FOR' => '203.0.113.99, 198.51.100.77, 172.71.195.123, 10.226.90.65',
+        ]) === '198.51.100.77',
+        'TRUSTED_PROXY_HOPS=2 deve descartar LB privado + borda Cloudflare e ignorar XFF falsificado no início'
+    );
+    putenv('TRUSTED_PROXY_HOPS');
+    exigir(
+        ip_requisicao([
+            'REMOTE_ADDR' => '198.51.100.90',
+            'HTTP_X_FORWARDED_FOR' => '203.0.113.1',
+        ]) === '198.51.100.90',
+        'REMOTE_ADDR fora da lista de proxies confiáveis não deve aceitar X-Forwarded-For'
+    );
+    putenv('TRUSTED_PROXIES');
+
+    // Backoff progressivo independente por conta (nunca bloqueio permanente)
+    $emailBackoff = 'backoff.teste.' . bin2hex(random_bytes(4)) . '@exemplo.invalid';
+    login_limpar_falhas_conta($emailBackoff);
+    $t0 = time();
+    exigir(login_registrar_falha_conta($emailBackoff, $t0) === 0, '1ª falha não deveria atrasar');
+    exigir(login_registrar_falha_conta($emailBackoff, $t0) === 0, '2ª falha não deveria atrasar');
+    exigir(login_registrar_falha_conta($emailBackoff, $t0) === 0, '3ª falha não deveria atrasar');
+    $atraso4 = login_registrar_falha_conta($emailBackoff, $t0);
+    $atraso5 = login_registrar_falha_conta($emailBackoff, $t0);
+    exigir($atraso4 === 2 && $atraso5 === 4, "Atrasos progressivos esperados 2s e 4s, obteve {$atraso4}s e {$atraso5}s");
+    exigir(login_espera_restante_conta($emailBackoff, $t0 + 1) === 3, 'Espera restante durante backoff incorreta');
+    exigir(login_espera_restante_conta($emailBackoff, $t0 + 10) === 0, 'Conta não deve ficar bloqueada permanentemente após fim do atraso');
+    login_limpar_falhas_conta($emailBackoff);
+    exigir(login_espera_restante_conta($emailBackoff, $t0) === 0, 'Limpeza após sucesso falhou');
+    echo "13. Proxies confiáveis (anti-spoofing IP) e backoff progressivo por conta OK\n";
 } finally {
     limpar_dados_teste($db, $ipTesteHash);
 }

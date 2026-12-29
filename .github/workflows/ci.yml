@@ -253,6 +253,14 @@ jobs:
             REQUIRE_WEBKIT=1 \
             node testes/pwa.mjs
 
+      - name: Executar testes defensivos de segurança e privacidade (Node testes/seguranca.mjs)
+        run: |
+          NODE_PATH=/tmp/pw-ci/node_modules \
+            BASE_URL=http://127.0.0.1:8080 \
+            ADMIN_EMAIL="admin.ci@exemplo.invalid" \
+            ADMIN_PASS="AdminCiNexo#2026!" \
+            node testes/seguranca.mjs
+
       - name: Exibir logs em caso de falha
         if: failure()
         run: docker compose logs --tail=60 db app || true

@@ -24,8 +24,13 @@ if (!banco_configurado()) {
 
 try {
     $db = conectar();
-    $servico = new AdminServico(new AdminRepositorio($db), new UsuarioRepositorio($db));
-    $auth = $servico->autorizar(sessao_usuario_id());
+    $usuarioRepo = new UsuarioRepositorio($db);
+    $servico = new AdminServico(new AdminRepositorio($db), $usuarioRepo);
+    $usuarioAtivo = sessao_validar_usuario($db);
+    if ($usuarioAtivo === null) {
+        responder_admin(401, ['ok' => false, 'sessao_expirada' => true, 'mensagem' => 'Autenticação administrativa obrigatória ou sessão expirada.']);
+    }
+    $auth = $servico->autorizar((int) $usuarioAtivo['id']);
     if ($auth['status'] !== 200) {
         responder_admin($auth['status'], $auth['corpo']);
     }
@@ -92,6 +97,32 @@ try {
     }
 
     $acao = trim((string) ($entrada['acao'] ?? ''));
+    if ($acao === 'reautenticar') {
+        $senhaAtual = is_string($entrada['senha_atual'] ?? null) ? $entrada['senha_atual'] : '';
+        if ($senhaAtual === '' || !password_verify($senhaAtual, $usuarioAtivo['senha_hash'])) {
+            responder_admin(403, ['ok' => false, 'mensagem' => 'Senha administrativa incorreta.']);
+        }
+        sessao_registrar_reauth();
+        responder_admin(200, ['ok' => true, 'mensagem' => 'Reautenticação administrativa confirmada.']);
+    }
+
+    // Operações administrativas sensíveis exigem reautenticação recente (TTL configurável)
+    $ehAcaoSensivel =
+        ($acao === 'alternar_status' && array_key_exists('ativo', $entrada) && (int) (bool) $entrada['ativo'] === 0)
+        || ($acao === 'atualizar_pedido' && trim((string) ($entrada['status'] ?? '')) === 'cancelado');
+
+    if ($ehAcaoSensivel && !sessao_reauth_recente()) {
+        $senhaConf = is_string($entrada['senha_confirmacao'] ?? null) ? $entrada['senha_confirmacao'] : '';
+        if ($senhaConf === '' || !password_verify($senhaConf, $usuarioAtivo['senha_hash'])) {
+            responder_admin(403, [
+                'ok' => false,
+                'reautenticacao_necessaria' => true,
+                'mensagem' => 'Confirme sua senha de administrador para executar esta operação sensível.',
+            ]);
+        }
+        sessao_registrar_reauth();
+    }
+
     if ($acao === 'criar_produto') {
         $res = $servico->criarProduto($entrada);
         responder_admin($res['status'], $res['corpo']);

@@ -1,0 +1,333 @@
+// Testes defensivos automatizados de segurança e privacidade (Playwright Node).
+// Execução:
+//   BASE_URL=http://127.0.0.1:8080 node testes/seguranca.mjs
+// Nunca executar contra ambiente de produção com dados reais.
+
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+let playwright;
+try {
+  playwright = require('playwright');
+} catch {
+  playwright = require('playwright-core');
+}
+const { chromium } = playwright;
+
+const BASE = (process.env.BASE_URL || 'http://127.0.0.1:8080').replace(/\/+$/, '');
+const CHANNEL = process.env.PW_CHANNEL || undefined;
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL || '';
+const ADMIN_PASS = process.env.ADMIN_PASS || '';
+
+if (/onrender\.com/i.test(BASE) && process.env.ALLOW_REMOTE !== '1') {
+  console.error('Segurança: testes/seguranca.mjs não deve ser executado contra produção.');
+  process.exit(1);
+}
+
+function exigir(cond, msg) {
+  if (!cond) throw new Error('Falha de segurança/privacidade: ' + msg);
+}
+
+function semCamposSensiveis(obj, contexto) {
+  const texto = JSON.stringify(obj || {});
+  for (const proibido of ['senha_hash', '"ip_hash"', '"hash_envio"']) {
+    exigir(!texto.includes(proibido), `Campo sensível ${proibido} exposto em ${contexto}`);
+  }
+}
+
+async function abrir(ctx, hash = '') {
+  const page = await ctx.newPage();
+  const erros = [];
+  page.on('pageerror', e => erros.push(e.message));
+  page.on('console', m => {
+    if (m.type() === 'error') {
+      const txt = m.text();
+      if (/Content Security Policy|CSP/i.test(txt)) erros.push('CSP: ' + txt);
+    }
+  });
+  await page.goto(`${BASE}/${hash}`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('h1', { timeout: 10000 });
+  return { page, erros };
+}
+
+async function cadastrar(page, nome, email, senha) {
+  await page.goto(`${BASE}/#conta`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('#tab-cadastro', { timeout: 10000 });
+  await page.click('#tab-cadastro');
+  await page.fill('#cad-nome', nome);
+  await page.fill('#cad-email', email);
+  await page.fill('#cad-senha', senha);
+  await page.fill('#cad-confirmacao', senha);
+  await page.click('#cad-enviar');
+  await page.waitForSelector('#conta-sair', { timeout: 10000 });
+}
+
+async function entrar(page, email, senha) {
+  await page.goto(`${BASE}/#conta`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('#form-login', { timeout: 10000 });
+  await page.fill('#login-email', email);
+  await page.fill('#login-senha', senha);
+  await page.click('#login-enviar');
+  await page.waitForSelector('#conta-sair', { timeout: 10000 });
+}
+
+const sufixo = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+const emailA = `sec.a.${sufixo}@exemplo.invalid`;
+const emailB = `sec.b.${sufixo}@exemplo.invalid`;
+const senhaInicial = 'seguranca nexo 2026 teste';
+const senhaNova = 'nova senha segura nexo 2026!';
+
+const browser = await chromium.launch({ channel: CHANNEL, headless: true });
+
+try {
+  // 1. Cabeçalhos HTTP de segurança, Cache-Control: no-store e página #privacidade
+  {
+    const resHome = await fetch(`${BASE}/`);
+    exigir(resHome.status === 200, 'Home != 200');
+    const ccHome = (resHome.headers.get('cache-control') || '').toLowerCase();
+    exigir(ccHome.includes('no-store'), `Home sem Cache-Control no-store: ${ccHome}`);
+
+    const servidor = (resHome.headers.get('server') || '').toLowerCase();
+    // Cabeçalhos Apache só obrigatórios quando rodando atrás do Apache/Docker (não no php -S local)
+    if (servidor.includes('apache') || process.env.REQUIRE_SECURITY_HEADERS === '1') {
+      exigir(resHome.headers.get('x-content-type-options') === 'nosniff', 'Falta X-Content-Type-Options: nosniff');
+      exigir((resHome.headers.get('x-frame-options') || '').toUpperCase() === 'DENY', 'Falta X-Frame-Options: DENY');
+      exigir(Boolean(resHome.headers.get('referrer-policy')), 'Falta Referrer-Policy');
+      exigir(Boolean(resHome.headers.get('permissions-policy')), 'Falta Permissions-Policy');
+      const csp = resHome.headers.get('content-security-policy') || '';
+      exigir(csp.includes("script-src 'self'") && csp.includes("frame-ancestors 'none'"), `CSP incompleta: ${csp}`);
+    }
+
+    for (const ep of ['conta.php', 'favoritos.php', 'enderecos.php', 'pedidos.php', 'admin.php?acao=dashboard']) {
+      const r = await fetch(`${BASE}/${ep}`);
+      const cc = (r.headers.get('cache-control') || '').toLowerCase();
+      exigir(cc.includes('no-store'), `${ep} sem Cache-Control: no-store (${cc})`);
+      const body = await r.json().catch(() => ({}));
+      semCamposSensiveis(body, ep);
+    }
+
+    // Página #privacidade acessível em Mobile (390x844) e Desktop (1366x768) sem overflow ou erros CSP
+    for (const vp of [{ width: 390, height: 844 }, { width: 1366, height: 768 }]) {
+      const ctx = await browser.newContext({ viewport: vp });
+      const { page, erros } = await abrir(ctx, '#privacidade');
+      const h1 = await page.locator('h1').textContent();
+      exigir(h1 && h1.includes('Aviso de privacidade'), `Título inesperado em #privacidade: ${h1}`);
+      const texto = await page.locator('main').textContent();
+      exigir(texto.includes('dados fictícios') && texto.includes('simulados'), 'Texto obrigatório ausente em #privacidade');
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+      exigir(!overflow, `Overflow horizontal em #privacidade (${vp.width}x${vp.height})`);
+      exigir(erros.length === 0, `Erros/CSP em #privacidade (${vp.width}): ${erros.join('; ')}`);
+      await ctx.close();
+    }
+    console.log('1. Cabeçalhos de segurança, no-store e #privacidade (mobile/desktop) OK');
+  }
+
+  // 2. Isolamento entre contas A e B, restrição administrativa e ausência de campos sensíveis
+  const ctxA1 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ctxA2 = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  const ctxB = await browser.newContext({ viewport: { width: 390, height: 844 } });
+
+  try {
+    const { page: pageA1, erros: errosA1 } = await abrir(ctxA1, '#conta');
+    await cadastrar(pageA1, 'Cliente Sec A', emailA, senhaInicial);
+
+    // Salva um endereço em A
+    await pageA1.waitForSelector('[data-end-novo]', { timeout: 10000 });
+    await pageA1.click('[data-end-novo]');
+    await pageA1.fill('#conta-end-rotulo', 'Casa Sec A');
+    await pageA1.fill('#conta-end-cep', '90010-150');
+    await pageA1.fill('#conta-end-logradouro', 'Rua Privada A');
+    await pageA1.fill('#conta-end-numero', '101');
+    await pageA1.fill('#conta-end-bairro', 'Centro');
+    await pageA1.fill('#conta-end-cidade', 'Porto Alegre');
+    await pageA1.selectOption('#conta-end-uf', 'RS');
+    await pageA1.click('[data-end-salvar]');
+    await pageA1.waitForFunction(() => document.body.textContent.includes('Rua Privada A'), null, { timeout: 10000 });
+
+    // Verifica que cliente A não acessa painel administrativo nem expõe senha_hash
+    const chkAdminA = await pageA1.evaluate(async () => {
+      const r1 = await fetch('admin.php?acao=dashboard', { credentials: 'same-origin' });
+      const r2 = await fetch('conta.php', { credentials: 'same-origin' });
+      const r3 = await fetch('enderecos.php', { credentials: 'same-origin' });
+      return {
+        adminStatus: r1.status,
+        conta: await r2.json(),
+        enderecos: await r3.json()
+      };
+    });
+    exigir(chkAdminA.adminStatus === 403, `Cliente comum obteve status ${chkAdminA.adminStatus} no admin`);
+    semCamposSensiveis(chkAdminA.conta, 'conta.php (A)');
+    semCamposSensiveis(chkAdminA.enderecos, 'enderecos.php (A)');
+
+    // Cadastra cliente B e verifica isolamento completo de endereços, pedidos e favoritos
+    const { page: pageB } = await abrir(ctxB, '#conta');
+    await cadastrar(pageB, 'Cliente Sec B', emailB, senhaInicial);
+    const dadosB = await pageB.evaluate(async () => {
+      const end = await (await fetch('enderecos.php', { credentials: 'same-origin' })).json();
+      const ped = await (await fetch('pedidos.php', { credentials: 'same-origin' })).json();
+      const fav = await (await fetch('favoritos.php', { credentials: 'same-origin' })).json();
+      return { end, ped, fav };
+    });
+    exigir((dadosB.end.enderecos || []).length === 0, 'Cliente B visualizou endereços de A');
+    exigir((dadosB.ped.pedidos || []).length === 0, 'Cliente B visualizou pedidos de A');
+    exigir((dadosB.fav.favoritos || []).length === 0, 'Cliente B visualizou favoritos de A');
+    exigir(errosA1.length === 0, `Erros em A1: ${errosA1.join('; ')}`);
+    console.log('2. Isolamento entre contas A/B, bloqueio admin (403) e zero campos sensíveis OK');
+
+    // 3. Troca de senha em A1 invalida segunda sessão ativa em A2 (sessao_versao)
+    const { page: pageA2 } = await abrir(ctxA2, '#conta');
+    await entrar(pageA2, emailA, senhaInicial);
+
+    await pageA1.fill('#senha-atual', senhaInicial);
+    await pageA1.fill('#nova-senha', senhaNova);
+    await pageA1.fill('#nova-confirmacao', senhaNova);
+    await pageA1.click('#senha-salvar');
+    await pageA1.waitForFunction(() => document.querySelector('#senha-status')?.textContent?.includes('sucesso'), null, { timeout: 10000 });
+
+    const statusA2 = await pageA2.evaluate(async () => {
+      const rConta = await fetch('conta.php', { credentials: 'same-origin' });
+      const rFav = await fetch('favoritos.php', { credentials: 'same-origin' });
+      return { conta: await rConta.json(), favStatus: rFav.status };
+    });
+    exigir(statusA2.conta.autenticado === false, 'Sessão antiga em A2 deveria ter sido invalidada após troca de senha em A1');
+    exigir(statusA2.favStatus === 401, `favoritos.php em A2 deveria retornar 401 após troca de senha, retornou ${statusA2.favStatus}`);
+    console.log('3. Invalidação de sessões anteriores após troca de senha (sessao_versao) OK');
+
+    // 4. Logout entre abas (mesmo contexto A1) + botão Voltar após logout
+    const pageA1Tab2 = await ctxA1.newPage();
+    await pageA1Tab2.goto(`${BASE}/#conta`, { waitUntil: 'networkidle' });
+    await pageA1Tab2.waitForSelector('#conta-sair', { timeout: 10000 });
+
+    // Navega para #inicio em A1 antes de voltar para #conta e sair
+    await pageA1.goto(`${BASE}/#inicio`, { waitUntil: 'networkidle' });
+    await pageA1.goto(`${BASE}/#conta`, { waitUntil: 'networkidle' });
+    await pageA1.waitForSelector('#conta-sair', { timeout: 10000 });
+    await pageA1.click('#conta-sair');
+    await pageA1.waitForSelector('#form-login', { timeout: 10000 });
+
+    // Aba 2 deve sincronizar logout imediatamente sem recarregar
+    await pageA1Tab2.waitForSelector('#form-login', { timeout: 8000 });
+    const textoTab2 = await pageA1Tab2.locator('main').textContent();
+    exigir(!textoTab2.includes('Rua Privada A') && !textoTab2.includes(emailA), 'Dados privados permaneceram na aba 2 após logout');
+
+    // Botão Voltar não deve revelar dados privados
+    await pageA1.goto(`${BASE}/#inicio`, { waitUntil: 'networkidle' });
+    await pageA1.goBack({ waitUntil: 'networkidle' });
+    await pageA1.waitForSelector('#form-login', { timeout: 8000 });
+    const textoVoltar = await pageA1.locator('main').textContent();
+    exigir(!textoVoltar.includes('Rua Privada A') && !textoVoltar.includes('Cliente Sec A'), 'Botão Voltar revelou dados privados após logout');
+
+    // Verifica que localStorage não contém senhas, emails ou endereços pessoais
+    const storageDump = await pageA1.evaluate(() => JSON.stringify(localStorage));
+    exigir(!storageDump.includes(emailA) && !storageDump.includes(senhaNova) && !storageDump.includes('Rua Privada A'), `Dados sensíveis no localStorage: ${storageDump}`);
+    await pageA1Tab2.close();
+    console.log('4. Sincronização de logout entre abas, proteção do botão Voltar e localStorage limpo OK');
+
+    // 5. Logout sem conexão: bloqueia área privada localmente, mantém bloqueio após reload/reabertura e conclui ao reconectar
+    await entrar(pageA1, emailA, senhaNova);
+    await ctxA1.setOffline(true);
+    await pageA1.click('#conta-sair');
+    await pageA1.waitForSelector('#conta-logout-pendente', { timeout: 10000 });
+    const avisoOffline = await pageA1.locator('#conta-logout-pendente').textContent();
+    exigir(avisoOffline && (avisoOffline.includes('pendente') || avisoOffline.includes('conexão')), `Aviso de logout pendente ausente: ${avisoOffline}`);
+    const bodyOffline = await pageA1.locator('main').textContent();
+    exigir(!bodyOffline.includes('Rua Privada A'), 'Endereço privado ainda visível após logout offline');
+
+    // Garante que a flag local de logout pendente não armazena tokens nem dados pessoais
+    const flagDump = await pageA1.evaluate(() => ({
+      flag: localStorage.getItem('nexo-logout-pendente'),
+      tudo: JSON.stringify(localStorage)
+    }));
+    exigir(flagDump.flag === '1', `Flag de logout pendente deveria ser '1', obteve: ${flagDump.flag}`);
+    exigir(!flagDump.tudo.includes(emailA) && !flagDump.tudo.includes(senhaNova) && !flagDump.tudo.includes('Rua Privada A'), 'Dados pessoais vazados durante logout pendente');
+
+    // Simula fechamento de aba e abertura de nova aba enquanto logout ainda está pendente (com rede bloqueada para conta.php)
+    await ctxA1.setOffline(false);
+    await ctxA1.route('**/conta.php', route => route.abort('failed'));
+    const pageReaberta = await ctxA1.newPage();
+    await pageReaberta.goto(`${BASE}/#conta`, { waitUntil: 'networkidle' });
+    await pageReaberta.waitForSelector('#conta-logout-pendente', { timeout: 10000 });
+    const textoReaberta = await pageReaberta.locator('main').textContent();
+    exigir(!textoReaberta.includes('Rua Privada A') && !textoReaberta.includes('Cliente Sec A'), 'Área privada vazou ao recarregar/reabrir com logout pendente');
+    await ctxA1.unroute('**/conta.php');
+
+    // Ao recarregar com rede restabelecida (ou clicar em retentar), conclui o encerramento no servidor e remove a flag
+    await pageReaberta.reload({ waitUntil: 'networkidle' });
+    await pageReaberta.waitForSelector('#form-login', { timeout: 10000 });
+    await pageReaberta.waitForFunction(() => localStorage.getItem('nexo-logout-pendente') === null, null, { timeout: 10000 });
+    const posRetry = await pageReaberta.evaluate(async () => (await fetch('conta.php', { credentials: 'same-origin' })).json());
+    exigir(posRetry.autenticado === false, 'Logout pendente não foi confirmado no servidor após reconexão');
+    await pageReaberta.close();
+    console.log('5. Logout offline com bloqueio persistente em reload/reabertura, flag sem dados pessoais e conclusão ao reconectar OK');
+
+    // 6. Exclusão segura da própria conta pelo cliente A via UI (reautenticação + EXCLUIR)
+    await entrar(pageA1, emailA, senhaNova);
+    await pageA1.waitForSelector('#form-excluir-conta', { timeout: 10000 });
+    await pageA1.fill('#excluir-confirmacao', 'EXCLUIR');
+    await pageA1.fill('#excluir-senha', senhaNova);
+    await pageA1.click('#excluir-enviar');
+    await pageA1.waitForSelector('#form-login', { timeout: 10000 });
+
+    // Re-login com conta excluída deve falhar (401)
+    await pageA1.fill('#login-email', emailA);
+    await pageA1.fill('#login-senha', senhaNova);
+    await pageA1.click('#login-enviar');
+    await pageA1.waitForFunction(() => document.querySelector('#login-status')?.textContent?.includes('inválidos'), null, { timeout: 10000 });
+
+    // Conta B continua ativa e acessível; depois limpa conta B também
+    const statusB = await pageB.evaluate(async () => (await fetch('conta.php', { credentials: 'same-origin' })).json());
+    exigir(statusB.autenticado === true && statusB.usuario?.email === emailB, 'Exclusão de A afetou conta B');
+    await pageB.goto(`${BASE}/#conta`, { waitUntil: 'networkidle' });
+    await pageB.fill('#excluir-confirmacao', 'EXCLUIR');
+    await pageB.fill('#excluir-senha', senhaInicial);
+    await pageB.click('#excluir-enviar');
+    await pageB.waitForSelector('#form-login', { timeout: 10000 });
+    console.log('6. Exclusão de conta do cliente (EXCLUIR + senha) e isolamento da conta B OK');
+
+    // 7. Bloqueio de exclusão administrativa e proteção de Cache Storage
+    if (ADMIN_EMAIL && ADMIN_PASS) {
+      const ctxAdm = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+      const { page: pageAdm } = await abrir(ctxAdm, '#conta');
+      await entrar(pageAdm, ADMIN_EMAIL, ADMIN_PASS);
+      const temFormExcluir = await pageAdm.locator('#form-excluir-conta').count();
+      exigir(temFormExcluir === 0, 'Formulário de exclusão não deve ser exibido para administrador');
+
+      // Tentativa direta de API para excluir admin deve retornar 403
+      const resExclAdm = await pageAdm.evaluate(async (senha) => {
+        const st = await (await fetch('conta.php', { credentials: 'same-origin' })).json();
+        const r = await fetch('conta.php', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': st.csrf || '' },
+          body: JSON.stringify({ acao: 'excluir_conta', confirmacao_texto: 'EXCLUIR', senha_atual: senha })
+        });
+        return r.status;
+      }, ADMIN_PASS);
+      exigir(resExclAdm === 403, `API permitiu ou respondeu ${resExclAdm} em exclusão de admin (esperado 403)`);
+
+      // Verifica Cache Storage sem dados privados/admin
+      const urlsCache = await pageAdm.evaluate(async () => {
+        if (!('caches' in window)) return [];
+        const nomes = await caches.keys();
+        const todas = [];
+        for (const n of nomes) {
+          const c = await caches.open(n);
+          for (const req of await c.keys()) todas.push(req.url);
+        }
+        return todas;
+      });
+      const vazou = urlsCache.filter(u => /\.php(\?|$)/i.test(u));
+      exigir(vazou.length === 0, `Endpoints PHP encontrados em Cache Storage: ${vazou.join(', ')}`);
+      await ctxAdm.close();
+      console.log('7. Bloqueio de exclusão administrativa (UI + 403) e Cache Storage limpo OK');
+    }
+  } finally {
+    await ctxA1.close();
+    await ctxA2.close();
+    await ctxB.close();
+  }
+} finally {
+  await browser.close();
+}
+
+console.log('Todos os testes defensivos de segurança e privacidade passaram.');
