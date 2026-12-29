@@ -8,6 +8,9 @@ const CACHE_ATUAL = 'nexo-static-v1';
 const PRECACHE = [
   'offline.html',
   'estilo.css',
+  'js/comum/formato.js',
+  'js/comum/http.js',
+  'js/comum/formulario.js',
   'loja.js',
   'js/institucional.js',
   'js/contato.js',

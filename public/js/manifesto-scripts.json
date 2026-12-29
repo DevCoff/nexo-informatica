@@ -1,0 +1,12 @@
+[
+  "js/comum/formato.js",
+  "js/comum/http.js",
+  "js/comum/formulario.js",
+  "js/institucional.js",
+  "js/contato.js",
+  "js/conta.js",
+  "js/pedidos.js",
+  "js/admin.js",
+  "js/pwa.js",
+  "loja.js"
+]

@@ -65,6 +65,7 @@ jobs:
 
       - name: Construir versão portátil e rodar testes de lógica Node
         run: |
+          node ferramentas/verificar-scripts.mjs
           node montar.mjs
           node testes/logica.mjs
           node testes/monitor.mjs

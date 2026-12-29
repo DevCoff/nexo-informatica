@@ -43,13 +43,10 @@ for (const arquivo of ['public/loja.js','dist/Nexo.html']) {
     const codigo=readFileSync(arquivo,'utf8');
     executar(codigo.split('<script>')[1].split('</script>')[0]);
   } else {
-    executar(readFileSync('public/js/institucional.js','utf8'));
-    executar(readFileSync('public/js/contato.js','utf8'));
-    executar(readFileSync('public/js/conta.js','utf8'));
-    executar(readFileSync('public/js/pedidos.js','utf8'));
-    executar(readFileSync('public/js/admin.js','utf8'));
-    executar(readFileSync('public/js/pwa.js','utf8'));
-    executar(readFileSync('public/loja.js','utf8'));
+    const manifesto=JSON.parse(readFileSync('public/js/manifesto-scripts.json','utf8'));
+    for (const rel of manifesto) {
+      executar(readFileSync('public/'+rel,'utf8'));
+    }
   }
   await new Promise(r=>setImmediate(r));
 
