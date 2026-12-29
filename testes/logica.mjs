@@ -28,7 +28,10 @@ for (const arquivo of ['public/loja.js','dist/Nexo.html']) {
   await new Promise(r=>setImmediate(r));
   assert.equal(executar('categorias.length'),4);
   assert.ok(elementos['#conteudo'].innerHTML.includes('Headphone Orbit'));
-  if(arquivo.endsWith('html')) assert.ok(elementos['#conteudo'].innerHTML.includes('data:image/svg+xml'));
+  if(arquivo.endsWith('html')) {
+    assert.ok(elementos['#conteudo'].innerHTML.includes('data:image/svg+xml'));
+    assert.ok(!elementos['#conteudo'].innerHTML.includes('src="img/'));
+  }
   assert.equal(elementos['#atalhos'].innerHTML.match(/data-cat=/g).length,4);
   executar('abrir.onclick()');
   assert.equal(elementos['#menu'].open,true);

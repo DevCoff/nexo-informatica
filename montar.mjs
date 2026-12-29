@@ -8,11 +8,11 @@ for (const {imagem} of JSON.parse(dados)) {
 }
 const js = ler('loja.js')
   .replace('img/${encodeURIComponent(p.imagem)}.svg','${imagens[p.imagem]}')
+  .replace('img/fone.svg','${imagens.fone}')
   .replace(/const res=await fetch[\s\S]*?produtos=await res.json\(\);/,'produtos='+dados+';');
 const pagina = ler('index.html')
   .replace('<link rel="stylesheet" href="estilo.css">',()=>'<style>'+ler('estilo.css')+'</style>')
   .replace('<script defer src="loja.js"></script>','')
-  .replace('img/fone.svg',imagens.fone)
   .replace('</body>',()=>'<script>const imagens='+JSON.stringify(imagens)+';\n'+js+'</script></body>');
 mkdirSync('dist',{recursive:true});
 writeFileSync('dist/Nexo.html',pagina);
