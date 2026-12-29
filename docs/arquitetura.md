@@ -134,3 +134,4 @@ No modo portátil (`data-modo="portatil"`):
 - [docs/pwa.md](pwa.md) — critérios de cache seguro, instalação e offline.
 - [docs/migracao.md](migracao.md) e [docs/backup.md](backup.md) — Docker Compose, migração entre provedores MySQL/TiDB e backup/restauração.
 - [docs/manutencao.md](manutencao.md) — Dependabot, CI e rotina de revisão de atualizações.
+- [docs/auditoria.md](auditoria.md) — auditoria técnica pré-entrega (segurança, desempenho local, recuperação de falhas e UX).

@@ -30,7 +30,7 @@ Guia objetivo para desenvolvedores humanos e assistentes de IA trabalharem no pr
 - `src/sessao.php` e `src/sessao/`: ponto de entrada e módulos especializados de rede/proxies (`rede.php`), ciclo de sessão (`ciclo.php`), CSRF (`csrf.php`), reautenticação admin (`autorizacao.php`) e limitação de login (`limite_login.php`).
 - `src/repositorios/` e `src/servicos/`: acesso PDO e regras de negócio separadas por domínio (`src/repositorios/admin/` divide o domínio administrativo em indicadores, produtos, clientes, atendimento, pedidos e paginação sob a fachada `AdminRepositorio.php`).
 - `banco/`: `schema.sql`, `migrations/`, `conexao.php`, `importar.php`, `admin.php`, `backup.php`, `restaurar.php`, `docker/`.
-- `docs/`: documentação técnica (`arquitetura.md`, `backup.md`, `manutencao.md`, `migracao.md`, `pwa.md`, `seguranca.md`).
+- `docs/`: documentação técnica (`arquitetura.md`, `auditoria.md`, `backup.md`, `manutencao.md`, `migracao.md`, `pwa.md`, `seguranca.md`).
 
 ## 3. Regras de manutenção e contratos
 
