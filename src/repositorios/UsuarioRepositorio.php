@@ -36,8 +36,8 @@ final class UsuarioRepositorio
     public function criarCliente(string $nome, string $email, string $senhaHash): array
     {
         $stmt = $this->db->prepare(
-            "INSERT INTO usuarios (nome, email, senha_hash, papel, ativo)
-             VALUES (:nome, :email, :senha_hash, 'cliente', 1)"
+            'INSERT INTO usuarios (nome, email, senha_hash)
+             VALUES (:nome, :email, :senha_hash)'
         );
         $stmt->execute([
             ':nome' => $nome,
