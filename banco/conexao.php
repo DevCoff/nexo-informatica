@@ -41,8 +41,13 @@ function conectar(): PDO
 
     if (flag_env('DB_SSL', false)) {
         $ca = trim((string) (getenv('DB_SSL_CA') ?: ''));
-        if ($ca === '' && is_file('/etc/ssl/certs/ca-certificates.crt')) {
-            $ca = '/etc/ssl/certs/ca-certificates.crt';
+        if ($ca === '') {
+            foreach (['/etc/ssl/certs/ca-certificates.crt', 'C:\\xampp\\apache\\bin\\curl-ca-bundle.crt'] as $candidato) {
+                if (is_file($candidato)) {
+                    $ca = $candidato;
+                    break;
+                }
+            }
         }
         if ($ca !== '' && defined('PDO::MYSQL_ATTR_SSL_CA')) {
             $opcoes[PDO::MYSQL_ATTR_SSL_CA] = $ca;
