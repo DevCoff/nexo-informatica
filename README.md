@@ -20,14 +20,23 @@ php -S 127.0.0.1:8080 -t public
 
 Abra [localhost:8080](http://localhost:8080). Sem configurar o banco, a página usa o catálogo de exemplo em `public/produtos.json`.
 
-Se preferir Docker:
+Se preferir Docker (somente aplicação com catálogo JSON):
 
 ```sh
 docker build -t nexo-informatica .
 docker run --rm -p 127.0.0.1:8080:80 nexo-informatica
 ```
 
-O contêiner também respeita a variável de ambiente `PORT` e faz bind em `0.0.0.0`, ficando pronto para publicação direta no Render com o catálogo JSON padrão (sem exigir banco de dados ou credenciais no código).
+Para subir a aplicação junto com um banco MySQL 8.4 LTS local via Docker Compose:
+
+```sh
+cp .env.example .env
+docker compose up --build -d
+```
+
+Consulte [docs/migracao.md](docs/migracao.md) para detalhes de inicialização, importação do catálogo, troca de provedor e rollback, e [docs/backup.md](docs/backup.md) para procedimentos de backup e restauração.
+
+O contêiner respeita a variável de ambiente `PORT` e faz bind em `0.0.0.0`, funcionando tanto localmente quanto em plataformas PaaS (como o Render) sem exigir credenciais na imagem.
 
 ## Publicação no Render
 
