@@ -9,8 +9,12 @@ function ambiente_seguro_https(): bool
     if (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') {
         return true;
     }
-    $proto = strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
-    return $proto === 'https';
+    $remote = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+    if ($remote !== '' && ip_proxy_confiavel($remote)) {
+        $proto = strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
+        return $proto === 'https';
+    }
+    return false;
 }
 
 function sessao_limite_inatividade(string $papel): int
@@ -198,28 +202,139 @@ function sessao_encerrar(): void
     session_destroy();
 }
 
-function ip_requisicao(): string
+function ip_valido(string $ip): bool
 {
-    $ip = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? ($_SERVER['REMOTE_ADDR'] ?? '');
-    if (str_contains($ip, ',')) {
-        $ip = trim(explode(',', $ip)[0]);
+    return filter_var($ip, FILTER_VALIDATE_IP) !== false;
+}
+
+function ip_em_cidr(string $ip, string $cidr): bool
+{
+    if (!str_contains($cidr, '/')) {
+        return ip_valido($ip) && ip_valido($cidr) && inet_pton($ip) === inet_pton($cidr);
     }
-    return trim($ip) !== '' ? trim($ip) : 'desconhecido';
+    [$rede, $prefixoStr] = explode('/', $cidr, 2);
+    if (!ip_valido($ip) || !ip_valido($rede) || !ctype_digit($prefixoStr)) {
+        return false;
+    }
+    $binIp = inet_pton($ip);
+    $binRede = inet_pton($rede);
+    if ($binIp === false || $binRede === false || strlen($binIp) !== strlen($binRede)) {
+        return false;
+    }
+    $maxBits = strlen($binIp) * 8;
+    $bits = (int) $prefixoStr;
+    if ($bits < 0 || $bits > $maxBits) {
+        return false;
+    }
+    $bytesCompletos = intdiv($bits, 8);
+    $bitsRestantes = $bits % 8;
+    if ($bytesCompletos > 0 && substr($binIp, 0, $bytesCompletos) !== substr($binRede, 0, $bytesCompletos)) {
+        return false;
+    }
+    if ($bitsRestantes > 0) {
+        $mascara = (0xFF << (8 - $bitsRestantes)) & 0xFF;
+        if ((ord($binIp[$bytesCompletos]) & $mascara) !== (ord($binRede[$bytesCompletos]) & $mascara)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function ip_privado_ou_local(string $ip): bool
+{
+    if (!ip_valido($ip)) {
+        return false;
+    }
+    return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
+}
+
+function ip_proxy_confiavel(string $remoteAddr): bool
+{
+    if (!ip_valido($remoteAddr)) {
+        return false;
+    }
+    $config = getenv('TRUSTED_PROXIES');
+    if ($config === false || trim($config) === '') {
+        // No Render (atrás de Cloudflare/LB interno), REMOTE_ADDR é privado; fora dele, não confia em cabeçalhos encaminhados por padrão.
+        return getenv('RENDER') !== false && ip_privado_ou_local($remoteAddr);
+    }
+    $limpo = strtolower(trim($config));
+    if ($limpo === 'none' || $limpo === 'false' || $limpo === '0') {
+        return false;
+    }
+    foreach (explode(',', $limpo) as $regra) {
+        $regra = trim($regra);
+        if ($regra === '') {
+            continue;
+        }
+        if ($regra === 'private' && ip_privado_ou_local($remoteAddr)) {
+            return true;
+        }
+        if (ip_em_cidr($remoteAddr, $regra)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Identifica o IP do cliente sem confiar indiscriminadamente em cabeçalhos enviados pelo cliente.
+ * Cabeçalhos encaminhados (True-Client-IP, CF-Connecting-IP, X-Forwarded-For) só são aceitos
+ * quando REMOTE_ADDR pertence a um proxy confiável configurado (TRUSTED_PROXIES ou ambiente Render).
+ */
+function ip_requisicao(?array $server = null): string
+{
+    $srv = $server ?? $_SERVER;
+    $remote = trim((string) ($srv['REMOTE_ADDR'] ?? ''));
+
+    if ($remote !== '' && ip_proxy_confiavel($remote)) {
+        foreach (['HTTP_TRUE_CLIENT_IP', 'HTTP_CF_CONNECTING_IP'] as $cabecalho) {
+            $candidato = trim((string) ($srv[$cabecalho] ?? ''));
+            if ($candidato !== '' && ip_valido($candidato)) {
+                return $candidato;
+            }
+        }
+        $xff = trim((string) ($srv['HTTP_X_FORWARDED_FOR'] ?? ''));
+        if ($xff !== '') {
+            $partes = array_values(array_filter(array_map('trim', explode(',', $xff)), static fn (string $v): bool => ip_valido($v)));
+            // Percorre da direita para a esquerda, ignorando saltos de proxies confiáveis (evita spoofing no início do cabeçalho)
+            for ($i = count($partes) - 1; $i >= 0; $i--) {
+                if (!ip_proxy_confiavel($partes[$i])) {
+                    return $partes[$i];
+                }
+            }
+            if ($partes !== []) {
+                return $partes[0];
+            }
+        }
+    }
+
+    return ip_valido($remote) ? $remote : 'desconhecido';
 }
 
 function login_limite_excedido(string $chave, int $maxTentativas = 8, int $janelaSegundos = 900): bool
 {
+    return login_espera_restante_janela($chave, $maxTentativas, $janelaSegundos) > 0;
+}
+
+function login_espera_restante_janela(string $chave, int $maxTentativas = 15, int $janelaSegundos = 900): int
+{
     $arquivo = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'nexo_login_' . hash('sha256', $chave) . '.json';
     if (!is_file($arquivo)) {
-        return false;
+        return 0;
     }
     $dados = json_decode((string) file_get_contents($arquivo), true);
     if (!is_array($dados)) {
-        return false;
+        return 0;
     }
     $agora = time();
-    $recentes = array_filter($dados, static fn ($ts): bool => is_int($ts) && ($agora - $ts) <= $janelaSegundos);
-    return count($recentes) >= $maxTentativas;
+    $recentes = array_values(array_filter($dados, static fn ($ts): bool => is_int($ts) && ($agora - $ts) <= $janelaSegundos));
+    if (count($recentes) < $maxTentativas) {
+        return 0;
+    }
+    sort($recentes);
+    $expiraEm = $recentes[0] + $janelaSegundos;
+    return max(1, $expiraEm - $agora);
 }
 
 function login_registrar_falha(string $chave, int $janelaSegundos = 900): void
@@ -237,6 +352,75 @@ function login_registrar_falha(string $chave, int $janelaSegundos = 900): void
 function login_limpar_falhas(string $chave): void
 {
     $arquivo = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'nexo_login_' . hash('sha256', $chave) . '.json';
+    if (is_file($arquivo)) {
+        @unlink($arquivo);
+    }
+}
+
+/**
+ * Proteção independente por conta com atraso progressivo (nunca bloqueia permanentemente).
+ * Falhas 1..3: 0s; 4: 2s; 5: 4s; 6: 8s; 7: 15s; 8: 30s; 9+: 60s. Decai após 15 min sem novas falhas.
+ */
+function login_atraso_progressivo_segundos(int $falhas): int
+{
+    $tabela = [0, 0, 0, 0, 2, 4, 8, 15, 30, 60];
+    if ($falhas <= 0) {
+        return 0;
+    }
+    return $falhas >= count($tabela) ? 60 : $tabela[$falhas];
+}
+
+function login_espera_restante_conta(string $emailNorm, ?int $agora = null): int
+{
+    if ($emailNorm === '') {
+        return 0;
+    }
+    $arquivo = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'nexo_conta_backoff_' . hash('sha256', $emailNorm) . '.json';
+    if (!is_file($arquivo)) {
+        return 0;
+    }
+    $dados = json_decode((string) file_get_contents($arquivo), true);
+    if (!is_array($dados)) {
+        return 0;
+    }
+    $t = $agora ?? time();
+    $ultima = (int) ($dados['ultima_falha'] ?? 0);
+    if ($ultima <= 0 || ($t - $ultima) > 900) {
+        return 0;
+    }
+    $bloquearAte = (int) ($dados['bloquear_ate'] ?? 0);
+    return max(0, $bloquearAte - $t);
+}
+
+function login_registrar_falha_conta(string $emailNorm, ?int $agora = null): int
+{
+    if ($emailNorm === '') {
+        return 0;
+    }
+    $arquivo = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'nexo_conta_backoff_' . hash('sha256', $emailNorm) . '.json';
+    $t = $agora ?? time();
+    $dados = is_file($arquivo) ? json_decode((string) file_get_contents($arquivo), true) : null;
+    $falhas = 0;
+    if (is_array($dados) && ($t - (int) ($dados['ultima_falha'] ?? 0)) <= 900) {
+        $falhas = (int) ($dados['falhas'] ?? 0);
+    }
+    $falhas++;
+    $atraso = login_atraso_progressivo_segundos($falhas);
+    $novo = [
+        'falhas' => $falhas,
+        'ultima_falha' => $t,
+        'bloquear_ate' => $t + $atraso,
+    ];
+    @file_put_contents($arquivo, json_encode($novo), LOCK_EX);
+    return $atraso;
+}
+
+function login_limpar_falhas_conta(string $emailNorm): void
+{
+    if ($emailNorm === '') {
+        return;
+    }
+    $arquivo = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'nexo_conta_backoff_' . hash('sha256', $emailNorm) . '.json';
     if (is_file($arquivo)) {
         @unlink($arquivo);
     }

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../banco/conexao.php';
+require_once __DIR__ . '/../src/sessao.php';
 require_once __DIR__ . '/../src/servicos/ContatoServico.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -34,10 +35,7 @@ if (stripos($tipo, 'application/json') !== false) {
     $entrada = $_POST;
 }
 
-$ipCliente = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? ($_SERVER['REMOTE_ADDR'] ?? '');
-if (str_contains($ipCliente, ',')) {
-    $ipCliente = trim(explode(',', $ipCliente)[0]);
-}
+$ipCliente = ip_requisicao();
 
 try {
     [, $erros] = ContatoServico::validar($entrada);

@@ -25,6 +25,7 @@ if ($metodo === 'GET') {
     $usuarioId = sessao_usuario_id();
     $usuario = null;
     $favoritos = [];
+    $sessaoExpirada = false;
 
     if ($disponivel && $usuarioId !== null) {
         try {
@@ -34,6 +35,7 @@ if ($metodo === 'GET') {
                 $usuario = AutenticacaoServico::dadosPublicos($encontrado);
                 $favoritos = (new FavoritoRepositorio($db))->listarIdsPorUsuario((int) $encontrado['id']);
             } else {
+                $sessaoExpirada = true;
                 $csrf = sessao_csrf();
             }
         } catch (Throwable $erro) {
@@ -46,6 +48,7 @@ if ($metodo === 'GET') {
         'ok' => true,
         'banco_disponivel' => $disponivel,
         'autenticado' => $usuario !== null,
+        'sessao_expirada' => $sessaoExpirada,
         'usuario' => $usuario,
         'favoritos' => $favoritos,
         'csrf' => $csrf,
@@ -118,23 +121,29 @@ try {
     }
 
     if ($acao === 'login') {
-        $chaveIp = 'ip:' . ip_requisicao();
+        $ipCliente = ip_requisicao();
+        $chaveIp = 'ip:' . $ipCliente;
         $emailNorm = is_string($entrada['email'] ?? null) ? strtolower(trim($entrada['email'])) : '';
-        $chaveConta = 'conta:' . $emailNorm . ':' . ip_requisicao();
-        if (login_limite_excedido($chaveIp, 15, 900) || ($emailNorm !== '' && login_limite_excedido($chaveConta, 6, 900))) {
-            responder(429, ['ok' => false, 'mensagem' => 'Muitas tentativas de login. Aguarde alguns minutos e tente novamente.']);
+        $esperaIp = login_espera_restante_janela($chaveIp, 15, 900);
+        $esperaConta = $emailNorm !== '' ? login_espera_restante_conta($emailNorm) : 0;
+        $espera = max($esperaIp, $esperaConta);
+        if ($espera > 0) {
+            header('Retry-After: ' . $espera);
+            responder(429, ['ok' => false, 'mensagem' => 'Muitas tentativas de login. Aguarde alguns instantes e tente novamente.']);
         }
 
         $res = $servico->autenticar($entrada);
         if ($res['status'] !== 200) {
             login_registrar_falha($chaveIp);
             if ($emailNorm !== '') {
-                login_registrar_falha($chaveConta);
+                login_registrar_falha_conta($emailNorm);
             }
             responder($res['status'], $res['corpo']);
         }
 
-        login_limpar_falhas($chaveConta);
+        if ($emailNorm !== '') {
+            login_limpar_falhas_conta($emailNorm);
+        }
         $usuario = $res['usuario'];
         sessao_autenticar($usuario['id'], $usuario['papel'], (int) ($res['sessao_versao'] ?? 1));
         $favoritos = $favRepo->mesclar($usuario['id'], $locais);
