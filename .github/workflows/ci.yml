@@ -221,8 +221,8 @@ jobs:
           fi
           retentar_download npm --prefix /tmp/pw-ci install --no-save --no-audit --no-fund "${PW_NODE_SPEC}"
           retentar_download python -m playwright install chromium
-          retentar_download /tmp/pw-ci/node_modules/.bin/playwright install chromium
-          echo "Playwright instalado: Python ${PW_VER} | Node ${PW_NODE_SPEC}"
+          retentar_download /tmp/pw-ci/node_modules/.bin/playwright install chromium webkit
+          echo "Playwright instalado: Python ${PW_VER} | Node ${PW_NODE_SPEC} (Chromium + WebKit)"
 
       - name: Executar testes de responsividade nas 6 resoluções (Python testes/loja.py)
         run: |
@@ -244,6 +244,12 @@ jobs:
             ADMIN_EMAIL="admin.ci@exemplo.invalid" \
             ADMIN_PASS="AdminCiNexo#2026!" \
             node testes/e2e.mjs
+
+      - name: Executar testes PWA, cache seguro, offline e WebKit (Node testes/pwa.mjs)
+        run: |
+          NODE_PATH=/tmp/pw-ci/node_modules \
+            BASE_URL=http://127.0.0.1:8080 \
+            node testes/pwa.mjs
 
       - name: Exibir logs em caso de falha
         if: failure()
