@@ -1,0 +1,90 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../banco/conexao.php';
+require_once __DIR__ . '/../src/sessao.php';
+require_once __DIR__ . '/../src/servicos/AdminServico.php';
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate');
+
+function responder_admin(int $status, array $corpo): never
+{
+    http_response_code($status);
+    echo json_encode($corpo, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+sessao_iniciar();
+$metodo = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+if (!banco_configurado()) {
+    responder_admin(503, ['ok' => false, 'indisponivel' => true, 'mensagem' => 'Banco de dados indisponível.']);
+}
+
+try {
+    $db = conectar();
+    $servico = new AdminServico(new AdminRepositorio($db), new UsuarioRepositorio($db));
+    $auth = $servico->autorizar(sessao_usuario_id());
+    if ($auth['status'] !== 200) {
+        responder_admin($auth['status'], $auth['corpo']);
+    }
+
+    if ($metodo === 'GET') {
+        $acao = trim((string) ($_GET['acao'] ?? 'dashboard'));
+        if ($acao === 'dashboard') {
+            $dados = $servico->dashboard();
+            responder_admin(200, [
+                'ok' => true,
+                'admin' => $auth['admin'],
+                'metricas' => $dados['metricas'],
+                'categorias' => $dados['categorias'],
+                'imagens' => $dados['imagens'],
+                'csrf' => sessao_csrf(),
+            ]);
+        }
+        if ($acao === 'produtos') {
+            $lista = $servico->listarProdutos($_GET);
+            responder_admin(200, ['ok' => true] + $lista);
+        }
+        responder_admin(400, ['ok' => false, 'mensagem' => 'Ação inválida.']);
+    }
+
+    if ($metodo !== 'POST') {
+        header('Allow: GET, POST');
+        responder_admin(405, ['ok' => false, 'mensagem' => 'Método não permitido.']);
+    }
+
+    $corpo = file_get_contents('php://input', false, null, 0, 16385);
+    if ($corpo === false || strlen($corpo) > 16384) {
+        responder_admin(413, ['ok' => false, 'mensagem' => 'Requisição excede o tamanho permitido.']);
+    }
+    $entrada = json_decode($corpo, true);
+    if (!is_array($entrada)) {
+        responder_admin(400, ['ok' => false, 'mensagem' => 'Formato de requisição inválido.']);
+    }
+
+    $tokenCsrf = isset($entrada['csrf']) && is_string($entrada['csrf']) ? $entrada['csrf'] : null;
+    if (!sessao_validar_csrf($tokenCsrf)) {
+        responder_admin(403, ['ok' => false, 'mensagem' => 'Token CSRF inválido. Atualize a página e tente novamente.']);
+    }
+
+    $acao = trim((string) ($entrada['acao'] ?? ''));
+    if ($acao === 'criar_produto') {
+        $res = $servico->criarProduto($entrada);
+        responder_admin($res['status'], $res['corpo']);
+    }
+    if ($acao === 'editar_produto') {
+        $res = $servico->editarProduto($entrada);
+        responder_admin($res['status'], $res['corpo']);
+    }
+    if ($acao === 'alternar_status') {
+        $res = $servico->alternarStatus($entrada);
+        responder_admin($res['status'], $res['corpo']);
+    }
+
+    responder_admin(400, ['ok' => false, 'mensagem' => 'Ação inválida.']);
+} catch (Throwable $erro) {
+    error_log('Falha no painel administrativo: ' . $erro->getCode());
+    responder_admin(503, ['ok' => false, 'indisponivel' => true, 'mensagem' => 'Serviço administrativo temporariamente indisponível.']);
+}
