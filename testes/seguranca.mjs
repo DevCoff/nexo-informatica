@@ -305,6 +305,30 @@ try {
       }, ADMIN_PASS);
       exigir(resExclAdm === 403, `API permitiu ou respondeu ${resExclAdm} em exclusão de admin (esperado 403)`);
 
+      // Valida troca repetida de abas no painel admin sem duplicação de requisições e limpeza após logout
+      await pageAdm.goto(`${BASE}/#admin`, { waitUntil: 'networkidle' });
+      await pageAdm.waitForSelector('[data-admin-aba="produtos"]', { timeout: 10000 });
+      for (const aba of ['produtos', 'pedidos', 'clientes', 'atendimento', 'dashboard', 'produtos']) {
+        await pageAdm.click(`.admin-nav [data-admin-aba="${aba}"]`);
+        await pageAdm.waitForSelector(`.admin-nav [data-admin-aba="${aba}"][aria-current="page"]`, { timeout: 10000 });
+      }
+      let reqsPag = 0;
+      const contarReq = req => { if (req.url().includes('admin.php?acao=produtos')) reqsPag++; };
+      pageAdm.on('request', contarReq);
+      await pageAdm.selectOption('#admin-status', 'ativos');
+      await pageAdm.waitForTimeout(400);
+      pageAdm.off('request', contarReq);
+      exigir(reqsPag === 1, `Esperava 1 requisição de filtro após troca repetida de abas, recebeu ${reqsPag}`);
+
+      // Logout limpa estado administrativo em memória e bloqueia acesso imediato a #admin
+      await pageAdm.goto(`${BASE}/#conta`, { waitUntil: 'networkidle' });
+      await pageAdm.click('#conta-sair');
+      await pageAdm.waitForSelector('#form-login', { timeout: 10000 });
+      await pageAdm.goto(`${BASE}/#admin`, { waitUntil: 'networkidle' });
+      await pageAdm.waitForSelector('h1:has-text("Acesso restrito")', { timeout: 10000 });
+      const textoPosLogoutAdm = await pageAdm.locator('main').textContent();
+      exigir(!textoPosLogoutAdm.includes('Volume simulado') && !textoPosLogoutAdm.includes('Gerenciar produtos'), 'Dados administrativos permaneceram após logout');
+
       // Verifica Cache Storage sem dados privados/admin
       const urlsCache = await pageAdm.evaluate(async () => {
         if (!('caches' in window)) return [];
