@@ -21,7 +21,7 @@ Guia objetivo para desenvolvedores humanos e assistentes de IA trabalharem no pr
 - `public/js/institucional.js`: páginas `#sobre`, `#faq` e `#privacidade`.
 - `public/js/contato.js`: formulário `#contato` com validação local e envio para `public/contato.php`.
 - `public/js/conta/`: área de conta modularizada (`sessao.js`, `autenticacao.js`, `perfil.js`, `seguranca.js`, `index.js`) expondo `window.NexoConta`.
-- `public/js/pedidos.js`: endereços, checkout simulado com idempotência e histórico `#pedidos`.
+- `public/js/pedidos/`: endereços, checkout simulado e histórico modularizados (`api.js`, `enderecos.js`, `checkout.js`, `historico.js`, `index.js`) expondo `window.NexoPedidos`.
 - `public/js/admin/`: painel administrativo modularizado (`estado.js`, `api.js`, `painel.js`, `produtos.js`, `pedidos.js`, `clientes.js`, `atendimento.js`, `index.js`) expondo `window.NexoAdmin`.
 - `public/js/pwa.js`: barra de rede, instalação progressiva e registro do Service Worker.
 - `public/loja.js`: inicialização, roteador por hash, catálogo, busca/filtros, modal de produto e carrinho local.
