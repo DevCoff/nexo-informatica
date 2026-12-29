@@ -1,0 +1,251 @@
+name: Monitoramento Dependabot
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      simulacao_resultado:
+        description: "Resultado simulado (failure ou success)"
+        required: true
+        default: "failure"
+        type: choice
+        options:
+          - failure
+          - success
+      dependencia_teste:
+        description: "Dependência fictícia para simulação controlada"
+        required: true
+        default: "playwright"
+        type: string
+      versao_teste:
+        description: "Versão proposta fictícia"
+        required: true
+        default: "1.99.0"
+        type: string
+      etapa_falha_teste:
+        description: "Nome da etapa simulada em caso de falha"
+        required: true
+        default: "Executar testes de responsividade nas 6 resoluções (Python testes/loja.py)"
+        type: string
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  actions: read
+
+concurrency:
+  group: monitor-dependabot-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  monitorar:
+    name: Registrar falha ou recuperação de atualização
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Não faz checkout do repositório nem executa código/artefatos de PRs.
+    # Utiliza apenas metadados confiáveis obtidos pela API oficial do GitHub.
+    steps:
+      - name: Processar resultado do CI via metadados da API
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const ehSimulacao = context.eventName === 'workflow_dispatch';
+
+            let conclusao = '';
+            let chaveMarcador = '';
+            let dependencia = '';
+            let versao = 'não informada';
+            let prUrl = '';
+            let prNumero = null;
+            let runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            let etapasFalhas = [];
+
+            if (ehSimulacao) {
+              const inputs = context.payload.inputs || {};
+              conclusao = String(inputs.simulacao_resultado || 'failure');
+              dependencia = String(inputs.dependencia_teste || 'playwright').replace(/[^A-Za-z0-9._:/-]/g, '');
+              versao = String(inputs.versao_teste || '1.99.0').replace(/[^A-Za-z0-9._-]/g, '');
+              chaveMarcador = `sim-${dependencia}`;
+              prUrl = `${context.serverUrl}/${owner}/${repo}/pulls`;
+              if (conclusao === 'failure') {
+                etapasFalhas = [String(inputs.etapa_falha_teste || 'Etapa simulada').slice(0, 140)];
+              }
+            } else {
+              const wr = context.payload.workflow_run;
+              if (!wr || wr.event !== 'pull_request') {
+                core.info('Execução ignorada: não é proveniente de pull_request.');
+                return;
+              }
+
+              conclusao = wr.conclusion || '';
+              if (conclusao !== 'failure' && conclusao !== 'success') {
+                core.info(`Conclusão ignorada: ${conclusao}`);
+                return;
+              }
+
+              runUrl = wr.html_url || runUrl;
+              const headBranch = String(wr.head_branch || '');
+              const ator = String(wr.actor?.login || '');
+              let pr = null;
+
+              if (Array.isArray(wr.pull_requests) && wr.pull_requests.length > 0) {
+                const { data } = await github.rest.pulls.get({
+                  owner,
+                  repo,
+                  pull_number: wr.pull_requests[0].number,
+                });
+                pr = data;
+              } else if (headBranch.startsWith('dependabot/')) {
+                const { data } = await github.rest.pulls.list({
+                  owner,
+                  repo,
+                  state: 'open',
+                  head: `${owner}:${headBranch}`,
+                  per_page: 1,
+                });
+                pr = data[0] || null;
+              }
+
+              const autorPr = String(pr?.user?.login || '');
+              const ehDependabot =
+                ator === 'dependabot[bot]' ||
+                autorPr === 'dependabot[bot]' ||
+                headBranch.startsWith('dependabot/');
+
+              if (!ehDependabot || !pr) {
+                core.info('Execução ignorada: PR não pertence ao Dependabot.');
+                return;
+              }
+
+              prNumero = pr.number;
+              prUrl = pr.html_url;
+              chaveMarcador = `pr-${prNumero}`;
+
+              const titulo = String(pr.title || '');
+              const matchBump = titulo.match(/bump\s+([^\s]+)\s+from\s+([^\s]+)\s+to\s+([^\s]+)/i);
+              if (matchBump) {
+                dependencia = matchBump[1];
+                versao = `${matchBump[2]} -> ${matchBump[3]}`;
+              } else {
+                const partes = headBranch.split('/');
+                dependencia = partes.slice(1).join('/') || titulo.slice(0, 60);
+                versao = titulo.slice(0, 80);
+              }
+
+              if (conclusao === 'failure') {
+                const { data: jobsData } = await github.rest.actions.listJobsForWorkflowRun({
+                  owner,
+                  repo,
+                  run_id: wr.id,
+                  per_page: 20,
+                });
+                for (const job of jobsData.jobs || []) {
+                  if (job.conclusion === 'failure') {
+                    const passos = (job.steps || [])
+                      .filter(s => s.conclusion === 'failure')
+                      .map(s => s.name);
+                    if (passos.length > 0) {
+                      etapasFalhas.push(...passos);
+                    } else {
+                      etapasFalhas.push(job.name);
+                    }
+                  }
+                }
+                if (etapasFalhas.length === 0) {
+                  etapasFalhas.push('Etapa não identificada nos metadados do job');
+                }
+              }
+            }
+
+            const marcador = `<!-- nexo-monitor:${chaveMarcador} -->`;
+            const { data: abertas } = await github.rest.issues.listForRepo({
+              owner,
+              repo,
+              state: 'open',
+              labels: 'maintenance',
+              per_page: 100,
+            });
+            const existente = abertas.find(i => !i.pull_request && String(i.body || '').includes(marcador));
+
+            if (conclusao === 'success') {
+              if (!existente) {
+                core.info('CI aprovado sem Issue aberta correspondente.');
+                return;
+              }
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: existente.number,
+                body: [
+                  '### Recuperação registrada',
+                  '',
+                  `Uma execução posterior do CI foi concluída com **sucesso** para \`${dependencia}\` (${versao}).`,
+                  `- Execução aprovada: ${runUrl}`,
+                  prNumero ? `- Pull Request: #${prNumero} (${prUrl})` : `- Origem: simulação controlada`,
+                  '',
+                  'Encerrando esta Issue automaticamente após confirmação da recuperação.',
+                ].join('\n'),
+              });
+              await github.rest.issues.update({
+                owner,
+                repo,
+                issue_number: existente.number,
+                state: 'closed',
+              });
+              core.info(`Issue #${existente.number} encerrada após recuperação.`);
+              return;
+            }
+
+            const listaFalhas = etapasFalhas.map(e => `- \`${e}\``).join('\n');
+            if (existente) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: existente.number,
+                body: [
+                  '### Nova falha registrada no CI',
+                  '',
+                  `- **Dependência:** \`${dependencia}\``,
+                  `- **Versão proposta:** \`${versao}\``,
+                  `- **Execução do CI:** ${runUrl}`,
+                  '- **Etapa(s) com falha:**',
+                  listaFalhas,
+                  '',
+                  'A branch `main` e a produção permanecem preservadas na última versão funcional.',
+                ].join('\n'),
+              });
+              core.info(`Issue existente #${existente.number} atualizada sem duplicação.`);
+              return;
+            }
+
+            const prefixoTitulo = ehSimulacao ? '[Simulação] ' : '';
+            const tituloIssue = `${prefixoTitulo}Falha no CI ao atualizar ${dependencia}${prNumero ? ` (PR #${prNumero})` : ''}`;
+            const corpoIssue = [
+              marcador,
+              `### Diagnóstico objetivo de falha de atualização`,
+              '',
+              `- **Dependência:** \`${dependencia}\``,
+              `- **Versão proposta:** \`${versao}\``,
+              prNumero ? `- **Pull Request:** #${prNumero} (${prUrl})` : `- **Modo:** simulação controlada via \`workflow_dispatch\``,
+              `- **Execução do GitHub Actions:** ${runUrl}`,
+              '- **Teste / etapa com falha:**',
+              listaFalhas,
+              '',
+              '### Estado da aplicação',
+              '- A branch `main` e o ambiente de produção **não foram alterados** e mantêm a versão funcional anterior.',
+              '- Nenhum log bruto ou credencial foi exposto neste registro.',
+              '- Consulte `docs/manutencao.md` para revisar a atualização ou aguardar correção na dependência.',
+            ].join('\n');
+
+            const { data: criada } = await github.rest.issues.create({
+              owner,
+              repo,
+              title: tituloIssue,
+              body: corpoIssue,
+              labels: ['maintenance', 'bug'],
+            });
+            core.info(`Issue de manutenção #${criada.number} criada.`);
