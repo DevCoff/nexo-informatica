@@ -28,7 +28,7 @@ Guia objetivo para desenvolvedores humanos e assistentes de IA trabalharem no pr
 - `public/loja.js`: inicialização, roteador por hash, eventos da interface e integração entre catálogo, conta, pedidos e admin.
 - `public/*.php`: endpoints JSON (`catalogo.php`, `contato.php`, `conta.php`, `favoritos.php`, `enderecos.php`, `pedidos.php`, `admin.php`).
 - `src/sessao.php`: sessão PHP, CSRF, timeouts de inatividade, proxies confiáveis (`TRUSTED_PROXIES`), limite por IP e backoff por conta.
-- `src/repositorios/` e `src/servicos/`: acesso PDO e regras de negócio separadas por domínio.
+- `src/repositorios/` e `src/servicos/`: acesso PDO e regras de negócio separadas por domínio (`src/repositorios/admin/` divide o domínio administrativo em indicadores, produtos, clientes, atendimento, pedidos e paginação sob a fachada `AdminRepositorio.php`).
 - `banco/`: `schema.sql`, `migrations/`, `conexao.php`, `importar.php`, `admin.php`, `backup.php`, `restaurar.php`, `docker/`.
 - `docs/`: documentação técnica (`arquitetura.md`, `backup.md`, `manutencao.md`, `migracao.md`, `pwa.md`, `seguranca.md`).
 
