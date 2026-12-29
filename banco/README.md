@@ -6,8 +6,9 @@ Estrutura relacional em MySQL/MariaDB (`InnoDB`, `utf8mb4`) para catálogo, aten
 
 - `schema.sql`: definição completa das 8 tabelas (`categorias`, `produtos`, `usuarios`, `enderecos`, `pedidos`, `itens_pedido`, `favoritos`, `contatos`).
 - `migrations/001_estrutura_inicial.sql`: migração inicial versionada.
+- `migrations/002_pedidos_pagamento_simulado.sql`: adiciona campos de pagamento simulado, chave de idempotência, controle de baixa/restituição de estoque e preservação histórica de endereço e nome do produto em `pedidos` e `itens_pedido`.
 - `conexao.php`: conexão PDO com `prepared statements` nativos e suporte opcional a TLS.
-- `importar.php`: aplica o schema e importa de forma idempotente as 4 categorias e os 50 produtos de `public/produtos.json`, preservando alterações já existentes.
+- `importar.php`: aplica o schema e migrações idempotentes e importa as 4 categorias e os 50 produtos de `public/produtos.json`, preservando alterações já existentes.
 
 ## Variáveis de ambiente
 
@@ -33,9 +34,12 @@ Recomenda-se separar as credenciais usadas para migração das credenciais usada
 - **Conta de migração (`banco/importar.php`):** `CREATE`, `ALTER`, `INDEX`, `SELECT`, `INSERT` no banco `nexo`.
 - **Conta da aplicação em execução (`nexo_app`):**
   - `SELECT` em `nexo.categorias`
-  - `SELECT, INSERT, UPDATE` em `nexo.produtos` (para o painel administrativo cadastrar, editar e ativar/desativar itens, sem `DELETE`)
-  - `SELECT, INSERT` em `nexo.contatos`
+  - `SELECT, INSERT, UPDATE` em `nexo.produtos` (gestão administrativa e baixa/restituição de estoque, sem `DELETE`)
+  - `SELECT, INSERT, UPDATE` em `nexo.contatos` (recebimento público e atualização de situação no atendimento, sem `DELETE`)
   - `SELECT, INSERT, DELETE` em `nexo.favoritos`
+  - `SELECT, INSERT, UPDATE` em `nexo.enderecos` (cadastro e edição pelo proprietário, sem `DELETE`)
+  - `SELECT, INSERT, UPDATE` em `nexo.pedidos` (registro de pedidos simulados e atualização controlada de status/restituição, sem `DELETE`)
+  - `SELECT, INSERT` em `nexo.itens_pedido` (preservação imutável dos itens e preços históricos, sem `UPDATE`/`DELETE`)
   - Em **MySQL 8 / MariaDB**: `SELECT, INSERT (nome, email, senha_hash), UPDATE (nome, email, senha_hash, atualizado_em)` em `nexo.usuarios` (bloqueando alteração de `papel` e `ativo` no próprio SGBD).
   - Em **TiDB Cloud Starter (`v8.5.3`)**: o TiDB não aplica privilégios por coluna (`mysql.columns_priv`), exigindo `SELECT, INSERT, UPDATE` no nível da tabela `nexo.usuarios` (sem `DELETE`/`DROP`/`ALTER`); a proteção de `papel` e `ativo` é mantida nas consultas parametrizadas de `src/repositorios/UsuarioRepositorio.php`.
 
@@ -53,6 +57,7 @@ php banco/admin.php promover --email="admin@exemplo.invalid"
 ```sh
 php banco/importar.php
 APP_ENV=test DB_NAME=nexo_test php testes/banco.php
+APP_ENV=test DB_NAME=nexo_test php testes/concorrencia.php
 ```
 
 `testes/banco.php` bloqueia a execução fora de `APP_ENV=test` e `DB_NAME=nexo_test`, limpa os dados sintéticos automaticamente e pode ser reexecutado sem conflitos.

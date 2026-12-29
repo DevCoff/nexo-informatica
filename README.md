@@ -6,9 +6,9 @@ Versão publicada: [nexo-informatica-4lj7.onrender.com](https://nexo-informatica
 
 Comecei pelo caminho de quem compra pelo celular. Dá para buscar um produto, abrir a ficha com especificações disponíveis e seletor de quantidade, guardar nos favoritos e revisar o carrinho antes de confirmar uma compra de teste. Para experimentar, busque por `mecanico` sem acento e adicione dois teclados T68. O total deve ser R$ 499,80.
 
-A loja também inclui páginas institucionais (Sobre nós, Perguntas frequentes com `details`/`summary` e Fale conosco) e a área **Minha conta** (`public/conta.php`, `public/favoritos.php`, `public/js/conta.js`) com cadastro de cliente, login/logout via sessão PHP com proteção CSRF, edição de perfil, alteração de senha e sincronização de favoritos no banco. A navegação, o carrinho e a simulação de pedidos continuam funcionando normalmente como visitante.
+A loja também inclui páginas institucionais (Sobre nós, Perguntas frequentes com `details`/`summary` e Fale conosco), a área **Minha conta** (`public/conta.php`, `public/favoritos.php`, `public/enderecos.php`, `public/js/conta.js`) com cadastro de cliente, login/logout via sessão PHP com proteção CSRF, edição de perfil, alteração de senha, endereços de entrega e favoritos sincronizados, além do fluxo de checkout com pagamento exclusivamente simulado e histórico persistente em **Meus pedidos** (`public/pedidos.php`, `public/js/pedidos.js`). A navegação e a montagem do carrinho continuam funcionando como visitante.
 
-Os 50 produtos são fictícios. A loja não cobra, não envia mercadorias e não pede dados de cartão. O carrinho, os favoritos e os pedidos de teste ficam no navegador. Se você trocar de aparelho ou limpar os dados do site, não verá esse histórico.
+Os 50 produtos são fictícios. A loja não cobra, não envia mercadorias e não coleta dados reais de cartão, CVV ou CPF. Na versão portátil/offline (`dist/Nexo.html`), os pedidos ficam salvos apenas no navegador como demonstração local; no ambiente conectado ao banco, os pedidos simulados são persistidos por conta com controle transacional de estoque e idempotência.
 
 ## Rodando na sua máquina
 
@@ -47,7 +47,8 @@ Rode `php banco/importar.php` com uma conta autorizada a criar as tabelas e inse
 
 ```sh
 php banco/importar.php
-php testes/banco.php
+APP_ENV=test DB_NAME=nexo_test php testes/banco.php
+APP_ENV=test DB_NAME=nexo_test php testes/concorrencia.php
 ```
 
 Com o banco configurado, `index.php` passa a consultar `catalogo.php` e o formulário de contato (`contato.php`) grava as mensagens na tabela `contatos` com protocolo único, bloqueio de duplicidade e limite de envios. Se o banco configurado estiver indisponível, o servidor responde com HTTP `503` sem expor detalhes internos nem substituir silenciosamente o catálogo por dados antigos.
@@ -73,7 +74,7 @@ python testes/loja.py
 
 ## Próximos passos
 
-O planejamento por etapas está organizado nas [Milestones do repositório](https://github.com/DevCoff/nexo-informatica/milestones). O painel administrativo (`public/admin.php`, `public/js/admin.js` e provisionamento via `banco/admin.php`) já está estruturado na etapa 4A para dashboard e gestão de produtos/estoque; as etapas seguintes cobrem atendimento/clientes, pedidos no servidor, PWA e compilação distribuível para Windows.
+O planejamento por etapas está organizado nas [Milestones do repositório](https://github.com/DevCoff/nexo-informatica/milestones). O painel administrativo (`public/admin.php`, `public/js/admin.js` e provisionamento via `banco/admin.php`) cobre dashboard, produtos/estoque, pedidos simulados, clientes e atendimento; as etapas seguintes cobrem experiência PWA, compilação distribuível para Windows e documentação final de entrega.
 
 ## Ilustrações e interface
 
