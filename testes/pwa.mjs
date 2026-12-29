@@ -170,7 +170,7 @@ try {
 
   // Reconexão -> offline.html detecta recuperação real da rede e recarrega a loja sem reenviar pedido
   await ctx.setOffline(false);
-  await page.waitForSelector('.card', { timeout: 15000 });
+  await page.waitForSelector('.card:not(.skeleton-card)', { timeout: 15000 });
   await page.goto(base + '/#carrinho');
   await page.waitForSelector('.total');
   assert.equal((await page.textContent('#itens')).trim(), '1', 'Carrinho deve persistir após reconexão');
