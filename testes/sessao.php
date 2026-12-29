@@ -201,6 +201,18 @@ try {
     login_limpar_falhas_conta($emailConta);
     exigir_sessao(login_espera_restante_conta($emailConta, $baseT + 4) === 0, 'Limpeza de conta deve zerar espera');
 
+    // 6. Isolamento do backoff de reautenticação administrativa por chave dedicada
+    $chaveReauth = 'admin_reauth:' . random_int(100000, 999999);
+    $chavesTmp[] = ['conta', $chaveReauth];
+    for ($i = 0; $i < 3; $i++) {
+        exigir_sessao(login_registrar_falha_conta($chaveReauth, $baseT + $i) === 0, 'Reauth falhas 1..3 sem atraso');
+    }
+    exigir_sessao(login_registrar_falha_conta($chaveReauth, $baseT + 3) === 2, '4ª falha de reauth ativa backoff de 2s');
+    exigir_sessao(login_espera_restante_conta($chaveReauth, $baseT + 4) === 1, 'Reauth bloqueada durante janela de backoff');
+    exigir_sessao(login_espera_restante_conta($emailConta, $baseT + 4) === 0, 'Backoff de reauth não afeta chave de login');
+    login_limpar_falhas_conta($chaveReauth);
+    exigir_sessao(login_espera_restante_conta($chaveReauth, $baseT + 4) === 0, 'Sucesso na reauth limpa backoff');
+
     echo "testes/sessao.php OK (HTTPS, timeouts, ciclo de sessão, CSRF, reauth, proxies/CIDR e rate limiting)\n";
 } finally {
     if (session_status() === PHP_SESSION_ACTIVE) {
