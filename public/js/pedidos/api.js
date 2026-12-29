@@ -5,6 +5,8 @@
   let enderecosCache = [];
   let avisoGlobalPedidos = '';
   let geracao = 0;
+  let geracaoSessao = 0;
+  let checkoutChave = { assinatura: '', chave: '' };
 
   function obterCsrf() {
     return root.NexoConta?.csrf?.() || '';
@@ -23,14 +25,38 @@
     return 'chk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12);
   }
 
+  function assinaturaCheckout({ endereco_id, metodo_pagamento, resultado_simulacao, itens }) {
+    const lista = [...(itens || [])]
+      .map(i => `${Number(i.id || i.produto_id)}:${Number(i.quantidade)}`)
+      .sort()
+      .join(',');
+    return `${Number(endereco_id)}|${metodo_pagamento}|${resultado_simulacao}|${lista}`;
+  }
+
+  function obterChaveCheckout(assinatura) {
+    if (!checkoutChave.chave || checkoutChave.assinatura !== assinatura) {
+      checkoutChave = { assinatura, chave: gerarChaveIdempotencia() };
+    }
+    return checkoutChave.chave;
+  }
+
+  function limparChaveCheckout() {
+    checkoutChave = { assinatura: '', chave: '' };
+  }
+
   function proximaGeracao() {
     return ++geracao;
   }
 
+  function ehSessaoVigente(gSessao) {
+    if (gSessao !== geracaoSessao) return false;
+    if (root.NexoConta?.estaLogoutPendente?.()) return false;
+    return Boolean(root.NexoConta?.estadoSessao?.().autenticado);
+  }
+
   function ehGeracaoVigente(g, container, hashEsperado) {
     if (g !== geracao) return false;
-    if (root.NexoConta?.estaLogoutPendente?.()) return false;
-    if (!root.NexoConta?.estadoSessao?.().autenticado) return false;
+    if (!ehSessaoVigente(geracaoSessao)) return false;
     if (container && container.isConnected === false) return false;
     if (hashEsperado && typeof location !== 'undefined' && location.hash !== hashEsperado) return false;
     return true;
@@ -51,7 +77,9 @@
   }
 
   function limparCache() {
+    geracaoSessao++;
     proximaGeracao();
+    limparChaveCheckout();
     enderecosCache = [];
     avisoGlobalPedidos = '';
   }
@@ -61,8 +89,13 @@
     apiGet,
     apiPost,
     gerarChaveIdempotencia,
+    assinaturaCheckout,
+    obterChaveCheckout,
+    limparChaveCheckout,
     proximaGeracao,
     geracaoAtual: () => geracao,
+    geracaoSessaoAtual: () => geracaoSessao,
+    ehSessaoVigente,
     ehGeracaoVigente,
     limparCache,
     obterEnderecos: () => enderecosCache,

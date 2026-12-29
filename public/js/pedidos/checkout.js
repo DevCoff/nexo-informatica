@@ -124,6 +124,16 @@
       return;
     }
 
+    const itensCarrinho = hooks.obterItensCarrinho();
+    const assinatura = api.assinaturaCheckout({
+      endereco_id: st.enderecoSelecionado,
+      metodo_pagamento: st.metodo,
+      resultado_simulacao: st.resultadoSimulacao,
+      itens: itensCarrinho
+    });
+    const chave = api.obterChaveCheckout(assinatura);
+    const gSessao = api.geracaoSessaoAtual();
+
     st.enviando = true;
     st.aviso = { tipo: '', texto: '' };
     desenhar();
@@ -135,29 +145,35 @@
         metodo_pagamento: st.metodo,
         resultado_simulacao: st.resultadoSimulacao,
         confirmado: true,
-        chave_idempotencia: st.chaveIdempotencia,
-        itens: hooks.obterItensCarrinho().map(i => ({ produto_id: i.id, quantidade: i.quantidade }))
+        chave_idempotencia: chave,
+        itens: itensCarrinho.map(i => ({ produto_id: i.id, quantidade: i.quantidade }))
       });
-      if (!api.ehGeracaoVigente(g, container, '#revisao')) return;
+      if (!api.ehSessaoVigente(gSessao)) return;
       if ((res.status === 200 || res.status === 201) && res.dados?.ok) {
         if (res.dados.aprovado) {
+          api.limparChaveCheckout();
           api.definirAvisoGlobal(res.dados.mensagem || 'Pedido simulado registrado com sucesso.');
           hooks.limparSacola();
           await hooks.recarregarCatalogo();
-          if (api.ehGeracaoVigente(g, container, '#revisao')) location.hash = 'pedidos';
+          if (!api.ehSessaoVigente(gSessao)) return;
+          if (api.ehGeracaoVigente(g, container, '#revisao')) {
+            location.hash = 'pedidos';
+          } else {
+            root.NexoAvisar?.('Pedido simulado confirmado.');
+          }
           return;
         }
-        st.chaveIdempotencia = api.gerarChaveIdempotencia();
+        api.limparChaveCheckout();
         st.aviso = { tipo: 'aviso', texto: res.dados.mensagem };
       } else {
         st.aviso = { tipo: 'erro', texto: res.dados?.mensagem || 'Não foi possível registrar o pedido.' };
         if (res.status === 409) {
-          st.chaveIdempotencia = api.gerarChaveIdempotencia();
+          api.limparChaveCheckout();
           await hooks.recarregarCatalogo();
         }
       }
     } catch {
-      if (!api.ehGeracaoVigente(g, container, '#revisao')) return;
+      if (!api.ehSessaoVigente(gSessao)) return;
       if (root.NexoPwa?.estaOffline?.()) {
         root.NexoPwa.atualizarBarraRede(false);
         st.aviso = { tipo: 'aviso', texto: 'Conexão perdida durante o envio. O pedido não foi confirmado; seus itens foram preservados.' };
@@ -204,7 +220,6 @@
       resultadoSimulacao: 'aprovado',
       confirmado: false,
       mostrandoFormEnd: listaEnd.length === 0,
-      chaveIdempotencia: api.gerarChaveIdempotencia(),
       aviso: { tipo: '', texto: '' },
       enviando: false
     };
@@ -223,21 +238,18 @@
       container.querySelectorAll('input[name="checkout_endereco"]').forEach(r => {
         r.addEventListener('change', () => {
           st.enderecoSelecionado = Number(r.value);
-          st.chaveIdempotencia = api.gerarChaveIdempotencia();
           desenhar();
         });
       });
       container.querySelectorAll('input[name="metodo_pagamento"]').forEach(r => {
         r.addEventListener('change', () => {
           st.metodo = r.value;
-          st.chaveIdempotencia = api.gerarChaveIdempotencia();
           desenhar();
         });
       });
       container.querySelectorAll('input[name="resultado_simulacao"]').forEach(r => {
         r.addEventListener('change', () => {
           st.resultadoSimulacao = r.value;
-          st.chaveIdempotencia = api.gerarChaveIdempotencia();
           desenhar();
         });
       });
