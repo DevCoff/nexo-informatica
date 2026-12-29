@@ -24,7 +24,8 @@ Guia objetivo para desenvolvedores humanos e assistentes de IA trabalharem no pr
 - `public/js/pedidos/`: endereços, checkout simulado e histórico modularizados (`api.js`, `enderecos.js`, `checkout.js`, `historico.js`, `index.js`) expondo `window.NexoPedidos`.
 - `public/js/admin/`: painel administrativo modularizado (`estado.js`, `api.js`, `painel.js`, `produtos.js`, `pedidos.js`, `clientes.js`, `atendimento.js`, `index.js`) expondo `window.NexoAdmin`.
 - `public/js/pwa.js`: barra de rede, instalação progressiva e registro do Service Worker.
-- `public/loja.js`: inicialização, roteador por hash, catálogo, busca/filtros, modal de produto e carrinho local.
+- `public/js/catalogo/`: módulos do catálogo, modal de produto e carrinho local (`vitrine.js`, `detalhe.js`, `carrinho.js`) expondo `window.NexoVitrine`, `window.NexoDetalhe` e `window.NexoCarrinho`.
+- `public/loja.js`: inicialização, roteador por hash, eventos da interface e integração entre catálogo, conta, pedidos e admin.
 - `public/*.php`: endpoints JSON (`catalogo.php`, `contato.php`, `conta.php`, `favoritos.php`, `enderecos.php`, `pedidos.php`, `admin.php`).
 - `src/sessao.php`: sessão PHP, CSRF, timeouts de inatividade, proxies confiáveis (`TRUSTED_PROXIES`), limite por IP e backoff por conta.
 - `src/repositorios/` e `src/servicos/`: acesso PDO e regras de negócio separadas por domínio.
@@ -35,7 +36,7 @@ Guia objetivo para desenvolvedores humanos e assistentes de IA trabalharem no pr
 
 - **Princípios:** KISS, DRY, YAGNI, responsabilidade única, baixo acoplamento, nomes descritivos e legibilidade sem fragmentação artificial; comentários apenas quando agregarem contexto.
 - **Integridade dos testes:** nunca enfraquecer, remover ou ignorar testes apenas para obter aprovação no CI. Investigue a causa raiz antes de corrigir; alterações legítimas em testes devem ser tecnicamente justificadas.
-- **Preservar contratos:** não quebrar assinaturas públicas (`window.NexoFormato`, `window.NexoHttp`, `window.NexoFormulario`, `window.NexoInstitucional`, `window.NexoContato`, `window.NexoConta`, `window.NexoPedidos`, `window.NexoAdmin`, `window.NexoPwa`) nem contratos JSON dos endpoints PHP.
+- **Preservar contratos:** não quebrar assinaturas públicas (`window.NexoFormato`, `window.NexoHttp`, `window.NexoFormulario`, `window.NexoVitrine`, `window.NexoDetalhe`, `window.NexoCarrinho`, `window.NexoInstitucional`, `window.NexoContato`, `window.NexoConta`, `window.NexoPedidos`, `window.NexoAdmin`, `window.NexoPwa`) nem contratos JSON dos endpoints PHP.
 - **Compatibilidade com CSP estrita (`script-src 'self'; style-src 'self'`):** nunca adicionar handlers inline (`onclick=`, `onload=`) ou `style="..."` nos templates HTML/JS.
 - **Compatibilidade com `testes/logica.mjs`:** o mock de VM em Node implementa `document.querySelector` (não `getElementById`) — prefira sempre `querySelector('#id')` em código executado na carga inicial.
 - **Não compactar/minificar** código-fonte para reduzir contagem de linhas; não adicionar frameworks, bundlers ou dependências desnecessárias.
