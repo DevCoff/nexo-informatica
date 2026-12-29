@@ -125,6 +125,7 @@
     }
 
     const itensCarrinho = hooks.obterItensCarrinho();
+    const itensEnviados = itensCarrinho.map(i => ({ produto_id: i.id, quantidade: i.quantidade }));
     const assinatura = api.assinaturaCheckout({
       endereco_id: st.enderecoSelecionado,
       metodo_pagamento: st.metodo,
@@ -146,14 +147,20 @@
         resultado_simulacao: st.resultadoSimulacao,
         confirmado: true,
         chave_idempotencia: chave,
-        itens: itensCarrinho.map(i => ({ produto_id: i.id, quantidade: i.quantidade }))
+        itens: itensEnviados
       });
       if (!api.ehSessaoVigente(gSessao)) return;
       if ((res.status === 200 || res.status === 201) && res.dados?.ok) {
         if (res.dados.aprovado) {
-          api.limparChaveCheckout();
+          const codigoPedido = String(res.dados.pedido?.codigo || '');
+          api.limparChaveCheckout(chave);
+          if (api.jaProcessouConfirmacao(chave, codigoPedido)) {
+            if (api.ehGeracaoVigente(g, container, '#revisao')) location.hash = 'pedidos';
+            return;
+          }
+          api.marcarConfirmacaoProcessada(chave, codigoPedido);
           api.definirAvisoGlobal(res.dados.mensagem || 'Pedido simulado registrado com sucesso.');
-          hooks.limparSacola();
+          hooks.limparSacola(itensEnviados);
           await hooks.recarregarCatalogo();
           if (!api.ehSessaoVigente(gSessao)) return;
           if (api.ehGeracaoVigente(g, container, '#revisao')) {
@@ -163,12 +170,12 @@
           }
           return;
         }
-        api.limparChaveCheckout();
+        api.limparChaveCheckout(chave);
         st.aviso = { tipo: 'aviso', texto: res.dados.mensagem };
       } else {
         st.aviso = { tipo: 'erro', texto: res.dados?.mensagem || 'Não foi possível registrar o pedido.' };
         if (res.status === 409) {
-          api.limparChaveCheckout();
+          api.limparChaveCheckout(chave);
           await hooks.recarregarCatalogo();
         }
       }
