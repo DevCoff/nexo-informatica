@@ -1,6 +1,7 @@
 FROM php:8.3-apache
 RUN docker-php-ext-install pdo_mysql
 COPY banco/ /var/www/banco/
+COPY src/ /var/www/src/
 COPY public/ /var/www/html/
 RUN printf "ServerName localhost\nServerTokens Prod\nServerSignature Off\nDirectoryIndex index.php index.html\n<Directory /var/www/html>\n    Options -Indexes\n</Directory>\n" > /etc/apache2/conf-enabled/nexo.conf \
     && printf "display_errors = Off\nlog_errors = On\nexpose_php = Off\n" > /usr/local/etc/php/conf.d/nexo.ini
