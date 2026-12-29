@@ -177,3 +177,35 @@ body:has(dialog[open]){overflow:hidden}
 @keyframes subir{from{translate:0 22px;opacity:0}}
 @keyframes clarear{from{opacity:0}}
 @keyframes pulsar{50%{transform:scale(1.25)}}
+
+/* Páginas institucionais e FAQ */
+.institucional h1{margin:6px 0 12px}
+.institucional .lead{font-size:15px;color:#3b4d61;margin:0 0 22px}
+.bloco-texto{margin:20px 0}
+.bloco-texto h2,.faq-grupo h2{font-size:19px;margin:0 0 10px}
+.bloco-texto p{margin:0 0 10px;line-height:1.6}
+.pilares{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0}
+.pilar{background:#f6f8fa;border:1px solid var(--linha);border-radius:14px;padding:16px}
+.pilar h3{font-size:16px;margin:0 0 8px;color:var(--escuro)}
+.pilar p{margin:0;line-height:1.55}
+.pilar ul{margin:0;padding-left:18px;color:#526376;font-size:14px;line-height:1.55}
+.pilar li+li{margin-top:6px}
+.acoes-rodape{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:24px;padding-top:16px;border-top:1px solid var(--linha)}
+.acoes-rodape .principal{width:fit-content;margin-top:0}
+.faq-grupo{margin:22px 0}
+.faq-item{border:1px solid var(--linha);border-radius:14px;background:#f9fbfc;margin-bottom:10px;overflow:hidden}
+.faq-item summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;min-height:48px;font-weight:650;font-size:15px;color:var(--escuro)}
+.faq-item summary::-webkit-details-marker{display:none}
+.faq-item summary:hover{background:#eef8f4}
+.faq-seta{width:19px;height:19px;color:var(--verde);flex:none}
+.faq-item[open] .faq-seta{transform:rotate(180deg)}
+.faq-resposta{padding:0 16px 15px;border-top:1px solid #e7edf0}
+.faq-resposta p{margin:12px 0 0;line-height:1.6}
+@media(prefers-reduced-motion:no-preference){
+  .faq-seta{transition:transform .2s ease}
+  .faq-item[open] .faq-resposta{animation:clarear .18s ease-out}
+}
+@media(max-width:700px){
+  .pilares{grid-template-columns:1fr}
+  .acoes-rodape .principal{width:100%}
+}

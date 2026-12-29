@@ -120,7 +120,12 @@ function render() {
       tela.innerHTML='<h1 class="titulo">Favoritos</h1>'+grade(produtos.filter(p=>estado.favoritos.includes(p.id)));
       if (!tela.querySelector('.card')) painel('Favoritos','<p>Toque no coração de um produto para salvá-lo aqui.</p>');
       return;
-    case 'sobre': return painel('Sobre a Nexo','<p>A Nexo é uma loja fictícia de informática do Rio Grande do Sul. O catálogo e os preços fazem parte do Projeto Prático IV de Steylon Tiago Silva.</p>');
+    case 'sobre':
+      tela.innerHTML = window.NexoInstitucional ? window.NexoInstitucional.sobre() : '';
+      return;
+    case 'faq':
+      tela.innerHTML = window.NexoInstitucional ? window.NexoInstitucional.faq() : '';
+      return;
     default: inicio();
   }
 }
