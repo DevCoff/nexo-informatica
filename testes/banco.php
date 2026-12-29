@@ -336,9 +336,17 @@ try {
     exigir($endSrv->definirPrincipal($idB, ['id' => $endAId])['status'] === 404, 'Usuário B não deveria alterar endereço do Usuário A');
     $pedEndAlheio = $pedSrv->criar($idB, [
         'endereco_id' => $endAId, 'metodo_pagamento' => 'pix', 'resultado_simulacao' => 'aprovado',
-        'confirmado' => true, 'itens' => [['produto_id' => $novoId, 'quantidade' => 1]],
+        'confirmado' => true, 'chave_idempotencia' => 'teste_idemp_alheio_001',
+        'itens' => [['produto_id' => $novoId, 'quantidade' => 1]],
     ]);
     exigir($pedEndAlheio['status'] === 422, 'Usuário B não deveria usar endereço do Usuário A no pedido');
+
+    // Pedido sem chave de idempotência deve ser recusado com HTTP 422
+    $pedSemChave = $pedSrv->criar($idA, [
+        'endereco_id' => $endAId, 'metodo_pagamento' => 'pix', 'resultado_simulacao' => 'aprovado',
+        'confirmado' => true, 'itens' => [['produto_id' => $novoId, 'quantidade' => 1]],
+    ]);
+    exigir($pedSemChave['status'] === 422 && isset($pedSemChave['corpo']['erros']['chave_idempotencia']), 'Pedido sem chave_idempotencia deveria retornar 422');
 
     // Reativa produto de teste ($novoId) com preço 15000 centavos e estoque 4
     $adminSrv->editarProduto([
@@ -363,7 +371,7 @@ try {
     exigir($pedido1['status'] === 'confirmado' && $pedido1['estoque_baixado'] === 1, 'Status/estoque do pedido aprovado incorreto');
     exigir($adminRepoTeste = (new AdminRepositorio($db))->buscarProdutoPorId($novoId)['estoque'] === 2, 'Estoque deveria cair de 4 para 2');
 
-    // Reenvio duplicado com mesma chave_idempotencia
+    // Reenvio duplicado com mesma chave_idempotencia e mesmo conteúdo -> HTTP 200
     $pedDup = $pedSrv->criar($idA, [
         'endereco_id' => $endAId, 'metodo_pagamento' => 'pix', 'resultado_simulacao' => 'aprovado',
         'confirmado' => true, 'chave_idempotencia' => $chave1,
@@ -371,6 +379,39 @@ try {
     ]);
     exigir($pedDup['status'] === 200 && $pedDup['corpo']['duplicado'] === true && $pedDup['corpo']['pedido']['id'] === $pedido1['id'], 'Proteção de idempotência falhou');
     exigir((new AdminRepositorio($db))->buscarProdutoPorId($novoId)['estoque'] === 2, 'Reenvio duplicado não pode baixar estoque novamente');
+
+    // Mesma chave_idempotencia com conteúdo diferente -> HTTP 409
+    $pedConflito = $pedSrv->criar($idA, [
+        'endereco_id' => $endAId, 'metodo_pagamento' => 'cartao', 'resultado_simulacao' => 'aprovado',
+        'confirmado' => true, 'chave_idempotencia' => $chave1,
+        'itens' => [['produto_id' => $novoId, 'quantidade' => 1]],
+    ]);
+    exigir($pedConflito['status'] === 409 && ($pedConflito['corpo']['conflito_idempotencia'] ?? false) === true, 'Chave reutilizada com conteúdo diferente deveria retornar 409');
+    exigir((new AdminRepositorio($db))->buscarProdutoPorId($novoId)['estoque'] === 2, 'Conflito 409 não pode alterar estoque');
+
+    // Produto desativado durante checkout -> HTTP 409 + rollback
+    $adminSrv->alternarStatus(['id' => $novoId, 'ativo' => 0]);
+    $pedDesativado = $pedSrv->criar($idA, [
+        'endereco_id' => $endAId, 'metodo_pagamento' => 'pix', 'resultado_simulacao' => 'aprovado',
+        'confirmado' => true, 'chave_idempotencia' => 'teste_idemp_inativo_001',
+        'itens' => [['produto_id' => $novoId, 'quantidade' => 1]],
+    ]);
+    exigir($pedDesativado['status'] === 409, 'Produto desativado durante checkout deveria retornar 409');
+    $adminSrv->alternarStatus(['id' => $novoId, 'ativo' => 1]);
+
+    // Alteração de preço durante checkout -> servidor calcula pelo preço atualizado do banco
+    $adminSrv->editarProduto([
+        'id' => $novoId, 'nome' => 'Mouse Teste Etapa5', 'descricao' => 'Sem fio, 2400 DPI, USB-C',
+        'categoria_id' => $catId, 'imagem' => 'mouse', 'centavos' => 18500, 'estoque' => 2, 'ativo' => 1,
+    ]);
+    $pedPrecoNovo = $pedSrv->criar($idA, [
+        'endereco_id' => $endAId, 'metodo_pagamento' => 'pix', 'resultado_simulacao' => 'aprovado',
+        'confirmado' => true, 'chave_idempotencia' => 'teste_idemp_preco_001',
+        'itens' => [['produto_id' => $novoId, 'quantidade' => 1, 'centavos' => 15000]],
+    ]);
+    exigir($pedPrecoNovo['status'] === 201 && $pedPrecoNovo['corpo']['pedido']['total_centavos'] === 18500, 'Servidor deveria aplicar o preço atualizado (18500) durante checkout');
+    $adminSrv->atualizarStatusPedido(['id' => $pedPrecoNovo['corpo']['pedido']['id'], 'status' => 'cancelado']);
+    exigir((new AdminRepositorio($db))->buscarProdutoPorId($novoId)['estoque'] === 2, 'Cancelamento do pedido de preço atualizado deveria recompor estoque para 2');
 
     // Pedido simulado recusado (não baixa estoque)
     $pedRec = $pedSrv->criar($idA, [
