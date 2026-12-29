@@ -8,6 +8,8 @@ require_once __DIR__ . '/../src/servicos/ProdutoServico.php';
 require_once __DIR__ . '/../src/servicos/ContatoServico.php';
 require_once __DIR__ . '/../src/servicos/AutenticacaoServico.php';
 require_once __DIR__ . '/../src/servicos/AdminServico.php';
+require_once __DIR__ . '/../src/servicos/EnderecoServico.php';
+require_once __DIR__ . '/../src/servicos/PedidoServico.php';
 require_once __DIR__ . '/../src/repositorios/FavoritoRepositorio.php';
 
 function exigir(bool $condicao, string $mensagem): void
@@ -33,7 +35,7 @@ $ipTesteHash = hash('sha256', $ipTeste);
 function limpar_dados_teste(PDO $db, string $ipTesteHash): void
 {
     $db->prepare('DELETE FROM contatos WHERE ip_hash = :h')->execute([':h' => $ipTesteHash]);
-    $db->prepare('DELETE FROM pedidos WHERE codigo = :c')->execute([':c' => 'PED-TESTE-0001']);
+    $db->prepare("DELETE FROM pedidos WHERE codigo = :c OR usuario_id IN (SELECT id FROM usuarios WHERE email IN ('cliente.teste@exemplo.invalid', 'auth.a@exemplo.invalid', 'auth.b@exemplo.invalid', 'auth.a.novo@exemplo.invalid', 'admin.teste@exemplo.invalid'))")->execute([':c' => 'PED-TESTE-0001']);
     $db->prepare('DELETE FROM produtos WHERE id > 50')->execute();
     $db->prepare("DELETE FROM usuarios WHERE email IN ('cliente.teste@exemplo.invalid', 'auth.a@exemplo.invalid', 'auth.b@exemplo.invalid', 'auth.a.novo@exemplo.invalid', 'admin.teste@exemplo.invalid')")->execute();
 }
@@ -314,6 +316,119 @@ try {
     $filtradosArq = $adminSrv->listarContatos(['q' => $valido['corpo']['protocolo'], 'situacao' => 'arquivado']);
     exigir($filtradosArq['total'] === 1, 'Filtro por arquivado não encontrou mensagem arquivada');
     echo "10. Admin clientes e atendimento (pesquisa, filtros, situações e dashboard) OK\n";
+
+    // 11. Endereços, checkout simulado, pedidos persistentes, histórico e cancelamento (Etapa 5)
+    $endRepo = new EnderecoRepositorio($db);
+    $endSrv = new EnderecoServico($endRepo);
+    $pedSrv = new PedidoServico(new PedidoRepositorio($db), $endRepo);
+
+    $endInvalido = $endSrv->criar($idA, ['rotulo' => 'A', 'cep' => '123', 'logradouro' => 'X', 'numero' => '', 'bairro' => '', 'cidade' => '', 'uf' => 'ZZ']);
+    exigir($endInvalido['status'] === 422 && isset($endInvalido['corpo']['erros']['cep'], $endInvalido['corpo']['erros']['uf']), 'Validação de endereço inválido falhou');
+
+    $endA = $endSrv->criar($idA, [
+        'rotulo' => 'Casa', 'cep' => '90010-000', 'logradouro' => 'Rua das Flores', 'numero' => '120',
+        'complemento' => 'Apto 302', 'bairro' => 'Centro', 'cidade' => 'Porto Alegre', 'uf' => 'RS', 'principal' => true,
+    ]);
+    exigir($endA['status'] === 201 && $endA['corpo']['endereco']['principal'] === 1, 'Cadastro de endereço falhou');
+    $endAId = $endA['corpo']['endereco']['id'];
+
+    // Isolamento de endereços entre contas
+    exigir($endSrv->definirPrincipal($idB, ['id' => $endAId])['status'] === 404, 'Usuário B não deveria alterar endereço do Usuário A');
+    $pedEndAlheio = $pedSrv->criar($idB, [
+        'endereco_id' => $endAId, 'metodo_pagamento' => 'pix', 'resultado_simulacao' => 'aprovado',
+        'confirmado' => true, 'itens' => [['produto_id' => $novoId, 'quantidade' => 1]],
+    ]);
+    exigir($pedEndAlheio['status'] === 422, 'Usuário B não deveria usar endereço do Usuário A no pedido');
+
+    // Reativa produto de teste ($novoId) com preço 15000 centavos e estoque 4
+    $adminSrv->editarProduto([
+        'id' => $novoId, 'nome' => 'Mouse Teste Etapa5', 'descricao' => 'Sem fio, 2400 DPI, USB-C',
+        'categoria_id' => $catId, 'imagem' => 'mouse', 'centavos' => 15000, 'estoque' => 4, 'ativo' => 1,
+    ]);
+
+    // Pedido aprovado com preço adulterado enviado pelo cliente (deve ser ignorado pelo servidor)
+    $chave1 = 'teste_idemp_aprovado_001';
+    $pedAprov = $pedSrv->criar($idA, [
+        'endereco_id' => $endAId,
+        'metodo_pagamento' => 'pix',
+        'resultado_simulacao' => 'aprovado',
+        'confirmado' => true,
+        'chave_idempotencia' => $chave1,
+        'total_centavos' => 1,
+        'itens' => [['produto_id' => $novoId, 'quantidade' => 2, 'centavos' => 1, 'preco' => 1]],
+    ]);
+    exigir($pedAprov['status'] === 201 && $pedAprov['corpo']['aprovado'] === true, 'Pedido simulado aprovado falhou');
+    $pedido1 = $pedAprov['corpo']['pedido'];
+    exigir($pedido1['total_centavos'] === 30000 && $pedido1['itens'][0]['preco_unitario_centavos'] === 15000, 'Servidor deveria ignorar preço adulterado e calcular 30000 centavos');
+    exigir($pedido1['status'] === 'confirmado' && $pedido1['estoque_baixado'] === 1, 'Status/estoque do pedido aprovado incorreto');
+    exigir($adminRepoTeste = (new AdminRepositorio($db))->buscarProdutoPorId($novoId)['estoque'] === 2, 'Estoque deveria cair de 4 para 2');
+
+    // Reenvio duplicado com mesma chave_idempotencia
+    $pedDup = $pedSrv->criar($idA, [
+        'endereco_id' => $endAId, 'metodo_pagamento' => 'pix', 'resultado_simulacao' => 'aprovado',
+        'confirmado' => true, 'chave_idempotencia' => $chave1,
+        'itens' => [['produto_id' => $novoId, 'quantidade' => 2]],
+    ]);
+    exigir($pedDup['status'] === 200 && $pedDup['corpo']['duplicado'] === true && $pedDup['corpo']['pedido']['id'] === $pedido1['id'], 'Proteção de idempotência falhou');
+    exigir((new AdminRepositorio($db))->buscarProdutoPorId($novoId)['estoque'] === 2, 'Reenvio duplicado não pode baixar estoque novamente');
+
+    // Pedido simulado recusado (não baixa estoque)
+    $pedRec = $pedSrv->criar($idA, [
+        'endereco_id' => $endAId, 'metodo_pagamento' => 'cartao', 'resultado_simulacao' => 'recusado',
+        'confirmado' => true, 'chave_idempotencia' => 'teste_idemp_recusado_001',
+        'itens' => [['produto_id' => $novoId, 'quantidade' => 2]],
+    ]);
+    exigir($pedRec['status'] === 201 && $pedRec['corpo']['aprovado'] === false && $pedRec['corpo']['pedido']['pagamento_status'] === 'recusado', 'Simulação de recusa falhou');
+    exigir((new AdminRepositorio($db))->buscarProdutoPorId($novoId)['estoque'] === 2, 'Pagamento recusado não deve baixar estoque');
+
+    // Estoque insuficiente (tenta comprar 3 quando há 2 -> 409 + rollback)
+    $pedInsuf = $pedSrv->criar($idA, [
+        'endereco_id' => $endAId, 'metodo_pagamento' => 'pix', 'resultado_simulacao' => 'aprovado',
+        'confirmado' => true, 'chave_idempotencia' => 'teste_idemp_insuf_001',
+        'itens' => [['produto_id' => $novoId, 'quantidade' => 3]],
+    ]);
+    exigir($pedInsuf['status'] === 409 && ($pedInsuf['corpo']['estoque_insuficiente'] ?? false) === true, 'Estoque insuficiente deveria retornar 409');
+    exigir((new AdminRepositorio($db))->buscarProdutoPorId($novoId)['estoque'] === 2, 'Estoque mudou após rollback de 409');
+
+    // Isolamento de pedidos entre contas
+    exigir($pedSrv->buscarDetalheDoUsuario($idB, $pedido1['id'])['status'] === 404, 'Usuário B não pode acessar pedido do Usuário A');
+
+    // Preservação histórica após edição de preço do produto e edição do endereço
+    $adminSrv->editarProduto([
+        'id' => $novoId, 'nome' => 'Mouse Teste Renomeado', 'descricao' => 'Sem fio, 2400 DPI, USB-C',
+        'categoria_id' => $catId, 'imagem' => 'mouse', 'centavos' => 29990, 'estoque' => 2, 'ativo' => 1,
+    ]);
+    $endSrv->editar($idA, [
+        'id' => $endAId, 'rotulo' => 'Trabalho', 'cep' => '91000-000', 'logradouro' => 'Av Nova', 'numero' => '999',
+        'complemento' => '', 'bairro' => 'Moinhos', 'cidade' => 'Porto Alegre', 'uf' => 'RS', 'principal' => true,
+    ]);
+    $pedHistorico = $pedSrv->buscarDetalheDoUsuario($idA, $pedido1['id'])['corpo']['pedido'];
+    exigir($pedHistorico['itens'][0]['preco_unitario_centavos'] === 15000 && $pedHistorico['itens'][0]['produto_nome'] === 'Mouse Teste Etapa5', 'Histórico de preço/nome do pedido foi alterado indevidamente');
+    exigir(str_contains($pedHistorico['endereco_resumo'], 'Rua das Flores, 120'), 'Histórico de endereço do pedido foi alterado indevidamente');
+
+    // Cancelamento administrativo com restituição única de estoque + bloqueio de transições inválidas
+    $cancel1 = $adminSrv->atualizarStatusPedido(['id' => $pedido1['id'], 'status' => 'cancelado']);
+    exigir($cancel1['status'] === 200 && $cancel1['corpo']['estoque_restituido_agora'] === true, 'Cancelamento admin deveria restituir estoque');
+    exigir((new AdminRepositorio($db))->buscarProdutoPorId($novoId)['estoque'] === 4, 'Estoque deveria voltar de 2 para 4 no cancelamento');
+    exigir($adminSrv->atualizarStatusPedido(['id' => $pedido1['id'], 'status' => 'cancelado'])['status'] === 422, 'Segundo cancelamento deveria retornar 422');
+    exigir($adminSrv->atualizarStatusPedido(['id' => $pedido1['id'], 'status' => 'enviado'])['status'] === 422, 'Transição de cancelado para enviado deveria retornar 422');
+    exigir((new AdminRepositorio($db))->buscarProdutoPorId($novoId)['estoque'] === 4, 'Estoque não pode ser restituído duas vezes');
+
+    // Fluxo confirmado -> enviado -> entregue + bloqueio entregue -> cancelado
+    $pedFluxo = $pedSrv->criar($idA, [
+        'endereco_id' => $endAId, 'metodo_pagamento' => 'pix', 'resultado_simulacao' => 'aprovado',
+        'confirmado' => true, 'chave_idempotencia' => 'teste_idemp_fluxo_001',
+        'itens' => [['produto_id' => $novoId, 'quantidade' => 1]],
+    ]);
+    $pidFluxo = $pedFluxo['corpo']['pedido']['id'];
+    exigir($adminSrv->atualizarStatusPedido(['id' => $pidFluxo, 'status' => 'entregue'])['status'] === 422, 'Não deveria pular de confirmado direto para entregue');
+    exigir($adminSrv->atualizarStatusPedido(['id' => $pidFluxo, 'status' => 'enviado'])['status'] === 200, 'Transição confirmado -> enviado falhou');
+    exigir($adminSrv->atualizarStatusPedido(['id' => $pidFluxo, 'status' => 'entregue'])['status'] === 200, 'Transição enviado -> entregue falhou');
+    exigir($adminSrv->atualizarStatusPedido(['id' => $pidFluxo, 'status' => 'cancelado'])['status'] === 422, 'Pedido entregue não pode ser cancelado');
+
+    $listaAdminPed = $adminSrv->listarPedidos(['q' => $pedFluxo['corpo']['pedido']['codigo'], 'status' => 'entregue']);
+    exigir($listaAdminPed['total'] === 1 && $adminSrv->dashboard()['metricas']['total_simulado_centavos'] >= 29990, 'Listagem/dashboard admin de pedidos falhou');
+    echo "11. Endereços, checkout simulado, idempotência, histórico e gestão admin de pedidos OK\n";
 } finally {
     limpar_dados_teste($db, $ipTesteHash);
 }
