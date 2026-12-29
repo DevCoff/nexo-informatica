@@ -302,9 +302,24 @@ button:disabled{opacity:.65;cursor:not-allowed;filter:none}
 .admin-item-acoes{display:flex;gap:8px;flex-wrap:wrap}
 .badge{font-size:11px;font-weight:700;padding:3px 8px;border-radius:20px}
 .badge-ok{background:#e3faf2;color:var(--verde)}
+.badge-info{background:#e6f2fa;color:#0e527a}
 .badge-aviso{background:#fff2d6;color:#7a4e00}
 .badge-erro{background:#ffe5ea;color:#931b30}
 .badge-neutro{background:#e7edf0;color:#4a5a6a}
+.admin-filtros-2{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.admin-card{background:#f9fbfc;border:1px solid var(--linha);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.admin-card-topo{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.admin-detalhe-caixa{background:white;border:1px solid var(--linha);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.admin-detalhe-caixa p{margin:0;font-size:14px;color:#3b4d61;line-height:1.55}
+.admin-mensagem-corpo{white-space:pre-wrap;word-break:break-word}
+.admin-status-linha{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.admin-status-linha label{font-size:13px;font-weight:650;color:var(--escuro)}
+.admin-status-linha select{min-width:170px}
+.admin-status-linha .principal{width:fit-content;margin-top:0}
+.admin-confirmacao{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.admin-confirmacao .principal{width:fit-content;margin-top:0}
+.admin-sublista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.admin-sublista li{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:8px;border-top:1px solid #eef2f5;font-size:13px}
 .admin-paginacao{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:18px;flex-wrap:wrap}
 .admin-form{background:#f6f8fa;border:1px solid var(--linha);border-radius:16px;padding:18px;margin-bottom:20px}
 .admin-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}

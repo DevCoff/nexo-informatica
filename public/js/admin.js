@@ -2,6 +2,26 @@
 (function (root) {
   const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   const dinheiro = centavos => moeda.format((Number(centavos) || 0) / 100);
+  const ROTULO_CONTATO = {
+    recebido: 'Recebido',
+    em_atendimento: 'Em atendimento',
+    respondido: 'Respondido',
+    arquivado: 'Arquivado'
+  };
+  const BADGE_CONTATO = {
+    recebido: 'badge-aviso',
+    em_atendimento: 'badge-info',
+    respondido: 'badge-ok',
+    arquivado: 'badge-neutro'
+  };
+  const ROTULO_PEDIDO = {
+    simulado: 'Simulado',
+    pendente: 'Pendente',
+    confirmado: 'Confirmado',
+    enviado: 'Enviado',
+    entregue: 'Entregue',
+    cancelado: 'Cancelado'
+  };
 
   const estadoAdmin = {
     aba: 'dashboard',
@@ -11,6 +31,15 @@
     imagens: [],
     filtros: { q: '', categoria_id: '', status: 'todos', estoque: 'todos', pagina: 1 },
     lista: { itens: [], total: 0, pagina: 1, total_paginas: 1 },
+    filtrosClientes: { q: '', situacao: 'todos', pagina: 1 },
+    listaClientes: { itens: [], total: 0, pagina: 1, total_paginas: 1 },
+    clienteAberto: null,
+    clientePedidos: [],
+    carregandoClientePedidos: false,
+    filtrosContatos: { q: '', situacao: 'todos', pagina: 1 },
+    listaContatos: { itens: [], total: 0, pagina: 1, total_paginas: 1 },
+    contatoAberto: null,
+    confirmarArquivar: null,
     editando: null,
     aviso: { tipo: '', texto: '' },
     ocupado: false
@@ -18,6 +47,13 @@
 
   function escapar(s) {
     return String(s ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+  }
+
+  function formatarData(valor) {
+    if (!valor) return '—';
+    const d = new Date(String(valor).replace(' ', 'T'));
+    if (Number.isNaN(d.getTime())) return String(valor);
+    return d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   }
 
   function formatarPrecoInput(centavos) {
@@ -200,6 +236,132 @@
       </div>`;
   }
 
+  function renderClientes() {
+    const f = estadoAdmin.filtrosClientes;
+    const { itens, total, pagina, total_paginas } = estadoAdmin.listaClientes;
+    const linhas = itens.length ? itens.map(c => {
+      const aberto = estadoAdmin.clienteAberto === c.id;
+      let historicoHtml = '';
+      if (aberto) {
+        if (estadoAdmin.carregandoClientePedidos) {
+          historicoHtml = '<div class="admin-detalhe-caixa"><p>Carregando histórico de pedidos...</p></div>';
+        } else if (!estadoAdmin.clientePedidos.length) {
+          historicoHtml = '<div class="admin-detalhe-caixa"><p>Nenhum pedido registrado para este cliente até o momento.</p></div>';
+        } else {
+          historicoHtml = `<div class="admin-detalhe-caixa">
+            <strong>Histórico de pedidos (${estadoAdmin.clientePedidos.length})</strong>
+            <ul class="admin-sublista">${estadoAdmin.clientePedidos.map(p =>
+              `<li><span><strong>${escapar(p.codigo)}</strong> · ${escapar(formatarData(p.criado_em))}</span><span><span class="badge badge-neutro">${escapar(ROTULO_PEDIDO[p.status] || p.status)}</span> <strong>${dinheiro(p.total_centavos)}</strong></span></li>`
+            ).join('')}</ul>
+          </div>`;
+        }
+      }
+      return `<article class="admin-card ${c.ativo ? '' : 'admin-inativo'}">
+        <div class="admin-card-topo">
+          <div class="admin-item-info">
+            <div class="admin-item-cabecalho">
+              <strong>${escapar(c.nome)}</strong>
+              <span class="badge ${c.ativo ? 'badge-ok' : 'badge-neutro'}">${c.ativo ? 'Ativo' : 'Inativo'}</span>
+              <span class="badge badge-neutro">${c.total_pedidos} pedido(s)</span>
+            </div>
+            <p>${escapar(c.email)} · Cadastro em ${escapar(formatarData(c.criado_em))}</p>
+          </div>
+          <div class="admin-item-acoes">
+            <button type="button" class="botao-secundario" data-cliente-pedidos="${c.id}" aria-expanded="${aberto ? 'true' : 'false'}">${aberto ? 'Ocultar pedidos' : 'Ver pedidos'}</button>
+          </div>
+        </div>
+        ${historicoHtml}
+      </article>`;
+    }).join('') : '<p class="lead">Nenhum cliente encontrado para os filtros informados.</p>';
+
+    return `<div class="admin-topo">
+        <div><small>Relacionamento</small><h1>Clientes (${total})</h1></div>
+      </div>
+      <div class="admin-filtros admin-filtros-2">
+        <input id="admin-cli-busca" type="search" aria-label="Pesquisar clientes" placeholder="Pesquisar por nome ou e-mail" value="${escapar(f.q)}">
+        <select id="admin-cli-situacao" aria-label="Filtrar clientes por situação">
+          <option value="todos" ${f.situacao === 'todos' ? 'selected' : ''}>Todas as situações</option>
+          <option value="ativos" ${f.situacao === 'ativos' ? 'selected' : ''}>Somente ativos</option>
+          <option value="inativos" ${f.situacao === 'inativos' ? 'selected' : ''}>Somente inativos</option>
+        </select>
+      </div>
+      <div class="admin-lista">${linhas}</div>
+      <div class="admin-paginacao">
+        <button type="button" class="botao-secundario" data-cli-pag="${pagina - 1}" ${pagina <= 1 ? 'disabled' : ''}>Anterior</button>
+        <span>Página ${pagina} de ${total_paginas}</span>
+        <button type="button" class="botao-secundario" data-cli-pag="${pagina + 1}" ${pagina >= total_paginas ? 'disabled' : ''}>Próxima</button>
+      </div>`;
+  }
+
+  function renderAtendimento() {
+    const f = estadoAdmin.filtrosContatos;
+    const { itens, total, pagina, total_paginas } = estadoAdmin.listaContatos;
+    const linhas = itens.length ? itens.map(c => {
+      const aberto = estadoAdmin.contatoAberto === c.id;
+      const confirmando = estadoAdmin.confirmarArquivar === c.id;
+      const opcoes = Object.entries(ROTULO_CONTATO).map(([val, label]) =>
+        `<option value="${val}" ${(confirmando ? 'arquivado' : c.situacao) === val ? 'selected' : ''}>${escapar(label)}</option>`
+      ).join('');
+      return `<article class="admin-card ${c.situacao === 'arquivado' ? 'admin-inativo' : ''}">
+        <div class="admin-card-topo">
+          <div class="admin-item-info">
+            <div class="admin-item-cabecalho">
+              <strong>${escapar(c.protocolo)}</strong>
+              <span class="badge ${BADGE_CONTATO[c.situacao] || 'badge-neutro'}">${escapar(ROTULO_CONTATO[c.situacao] || c.situacao)}</span>
+            </div>
+            <p><strong>${escapar(c.assunto)}</strong> — ${escapar(c.nome)} (${escapar(c.email)}) · ${escapar(formatarData(c.criado_em))}</p>
+          </div>
+          <div class="admin-item-acoes">
+            <button type="button" class="botao-secundario" data-contato-abrir="${c.id}" aria-expanded="${aberto ? 'true' : 'false'}">${aberto ? 'Ocultar mensagem' : 'Ver mensagem'}</button>
+          </div>
+        </div>
+        ${aberto ? `<div class="admin-detalhe-caixa">
+          <p class="admin-mensagem-corpo">${escapar(c.mensagem)}</p>
+          <div class="admin-status-linha">
+            <label for="con-sit-${c.id}">Situação</label>
+            <select id="con-sit-${c.id}" data-contato-select="${c.id}">${opcoes}</select>
+            <button type="button" class="principal" data-contato-salvar="${c.id}">Salvar situação</button>
+          </div>
+          ${confirmando ? `<div class="status-contato status-aviso admin-confirmacao" role="alert">
+            <span>Confirma o arquivamento da mensagem <strong>${escapar(c.protocolo)}</strong>?</span>
+            <div class="admin-item-acoes">
+              <button type="button" class="principal" data-contato-confirmar-arq="${c.id}">Confirmar arquivamento</button>
+              <button type="button" class="botao-secundario" data-contato-cancelar-arq>Cancelar</button>
+            </div>
+          </div>` : ''}
+        </div>` : ''}
+      </article>`;
+    }).join('') : '<p class="lead">Nenhuma mensagem encontrada para os filtros informados.</p>';
+
+    return `<div class="admin-topo">
+        <div><small>Central interna</small><h1>Atendimento (${total})</h1></div>
+      </div>
+      <p class="dica-campo">A alteração de situação atualiza apenas o registro interno de atendimento. Nenhum e-mail é enviado automaticamente.</p>
+      <div class="admin-filtros admin-filtros-2">
+        <input id="admin-con-busca" type="search" aria-label="Pesquisar mensagens de atendimento" placeholder="Pesquisar por protocolo, nome ou assunto" value="${escapar(f.q)}">
+        <select id="admin-con-situacao" aria-label="Filtrar mensagens por situação">
+          <option value="todos" ${f.situacao === 'todos' ? 'selected' : ''}>Todas as situações</option>
+          <option value="recebido" ${f.situacao === 'recebido' ? 'selected' : ''}>Recebido</option>
+          <option value="em_atendimento" ${f.situacao === 'em_atendimento' ? 'selected' : ''}>Em atendimento</option>
+          <option value="respondido" ${f.situacao === 'respondido' ? 'selected' : ''}>Respondido</option>
+          <option value="arquivado" ${f.situacao === 'arquivado' ? 'selected' : ''}>Arquivado</option>
+        </select>
+      </div>
+      <div class="admin-lista">${linhas}</div>
+      <div class="admin-paginacao">
+        <button type="button" class="botao-secundario" data-con-pag="${pagina - 1}" ${pagina <= 1 ? 'disabled' : ''}>Anterior</button>
+        <span>Página ${pagina} de ${total_paginas}</span>
+        <button type="button" class="botao-secundario" data-con-pag="${pagina + 1}" ${pagina >= total_paginas ? 'disabled' : ''}>Próxima</button>
+      </div>`;
+  }
+
+  function renderConteudoAba() {
+    if (estadoAdmin.aba === 'produtos') return renderProdutos();
+    if (estadoAdmin.aba === 'clientes') return renderClientes();
+    if (estadoAdmin.aba === 'atendimento') return renderAtendimento();
+    return renderDashboard();
+  }
+
   function renderLayout() {
     const avisoHtml = estadoAdmin.aviso.texto
       ? `<div id="admin-aviso" class="status-contato status-${estadoAdmin.aviso.tipo}" role="status" aria-live="polite">${escapar(estadoAdmin.aviso.texto)}</div>`
@@ -211,12 +373,14 @@
         <div class="admin-nav" role="navigation" aria-label="Seções do painel">
           <button type="button" data-admin-aba="dashboard" aria-current="${estadoAdmin.aba === 'dashboard' ? 'page' : 'false'}">Dashboard</button>
           <button type="button" data-admin-aba="produtos" aria-current="${estadoAdmin.aba === 'produtos' ? 'page' : 'false'}">Produtos</button>
+          <button type="button" data-admin-aba="clientes" aria-current="${estadoAdmin.aba === 'clientes' ? 'page' : 'false'}">Clientes</button>
+          <button type="button" data-admin-aba="atendimento" aria-current="${estadoAdmin.aba === 'atendimento' ? 'page' : 'false'}">Atendimento</button>
           <a href="#inicio" class="admin-voltar">← Voltar à loja</a>
         </div>
       </aside>
       <section class="painel admin-conteudo">
         ${avisoHtml}
-        ${estadoAdmin.aba === 'produtos' ? renderProdutos() : renderDashboard()}
+        ${renderConteudoAba()}
       </section>
     </div>`;
   }
@@ -255,6 +419,32 @@
       });
       if (lista.status === 200 && lista.dados?.ok) {
         estadoAdmin.lista = lista.dados;
+      }
+    } else if (estadoAdmin.aba === 'clientes') {
+      const f = estadoAdmin.filtrosClientes;
+      const lista = await apiGet({
+        acao: 'clientes',
+        q: f.q,
+        situacao: f.situacao,
+        pagina: f.pagina
+      });
+      if (lista.status === 200 && lista.dados?.ok) {
+        estadoAdmin.listaClientes = lista.dados;
+      } else {
+        estadoAdmin.aviso = { tipo: 'erro', texto: lista.dados?.mensagem || 'Não foi possível carregar os clientes.' };
+      }
+    } else if (estadoAdmin.aba === 'atendimento') {
+      const f = estadoAdmin.filtrosContatos;
+      const lista = await apiGet({
+        acao: 'contatos',
+        q: f.q,
+        situacao: f.situacao,
+        pagina: f.pagina
+      });
+      if (lista.status === 200 && lista.dados?.ok) {
+        estadoAdmin.listaContatos = lista.dados;
+      } else {
+        estadoAdmin.aviso = { tipo: 'erro', texto: lista.dados?.mensagem || 'Não foi possível carregar as mensagens.' };
       }
     }
     return { acesso: 200 };
@@ -296,9 +486,168 @@
       btn.addEventListener('click', () => {
         estadoAdmin.aba = btn.dataset.adminAba;
         estadoAdmin.aviso = { tipo: '', texto: '' };
+        estadoAdmin.confirmarArquivar = null;
         recarregar();
       });
     });
+
+    container.querySelectorAll('[data-cliente-pedidos]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.clientePedidos);
+        if (estadoAdmin.clienteAberto === id) {
+          estadoAdmin.clienteAberto = null;
+          estadoAdmin.clientePedidos = [];
+          container.innerHTML = renderLayout();
+          vincularEventos(container, hooks);
+          return;
+        }
+        estadoAdmin.clienteAberto = id;
+        estadoAdmin.clientePedidos = [];
+        estadoAdmin.carregandoClientePedidos = true;
+        container.innerHTML = renderLayout();
+        vincularEventos(container, hooks);
+
+        const res = await apiGet({ acao: 'cliente_pedidos', cliente_id: id });
+        estadoAdmin.carregandoClientePedidos = false;
+        if (res.status === 200 && res.dados?.ok) {
+          estadoAdmin.clientePedidos = res.dados.pedidos || [];
+        } else {
+          estadoAdmin.aviso = { tipo: 'erro', texto: res.dados?.mensagem || 'Não foi possível carregar os pedidos do cliente.' };
+        }
+        container.innerHTML = renderLayout();
+        vincularEventos(container, hooks);
+      });
+    });
+
+    container.querySelectorAll('[data-cli-pag]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        estadoAdmin.filtrosClientes.pagina = Math.max(1, Number(btn.dataset.cliPag));
+        estadoAdmin.clienteAberto = null;
+        recarregar();
+      });
+    });
+
+    const cliBusca = container.querySelector('#admin-cli-busca');
+    if (cliBusca) {
+      let debounce;
+      cliBusca.addEventListener('input', () => {
+        estadoAdmin.filtrosClientes.q = cliBusca.value;
+        estadoAdmin.filtrosClientes.pagina = 1;
+        estadoAdmin.clienteAberto = null;
+        clearTimeout(debounce);
+        debounce = setTimeout(() => recarregar().then(() => {
+          const novo = container.querySelector('#admin-cli-busca');
+          if (novo) { novo.focus(); novo.setSelectionRange(novo.value.length, novo.value.length); }
+        }), 250);
+      });
+    }
+
+    const cliSit = container.querySelector('#admin-cli-situacao');
+    if (cliSit) {
+      cliSit.addEventListener('change', () => {
+        estadoAdmin.filtrosClientes.situacao = cliSit.value;
+        estadoAdmin.filtrosClientes.pagina = 1;
+        estadoAdmin.clienteAberto = null;
+        recarregar();
+      });
+    }
+
+    const salvarSituacaoContato = async (id, situacao) => {
+      if (estadoAdmin.ocupado) return;
+      estadoAdmin.ocupado = true;
+      try {
+        const res = await apiPost({ acao: 'atualizar_contato', id, situacao });
+        estadoAdmin.confirmarArquivar = null;
+        if (res.status === 200 && res.dados?.ok) {
+          if (res.dados.metricas) estadoAdmin.metricas = res.dados.metricas;
+          estadoAdmin.aviso = { tipo: 'sucesso', texto: res.dados.mensagem };
+          await recarregar();
+        } else {
+          estadoAdmin.aviso = { tipo: 'erro', texto: res.dados?.mensagem || 'Não foi possível atualizar a situação.' };
+          await recarregar();
+        }
+      } finally {
+        estadoAdmin.ocupado = false;
+      }
+    };
+
+    container.querySelectorAll('[data-contato-abrir]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = Number(btn.dataset.contatoAbrir);
+        estadoAdmin.contatoAberto = estadoAdmin.contatoAberto === id ? null : id;
+        estadoAdmin.confirmarArquivar = null;
+        container.innerHTML = renderLayout();
+        vincularEventos(container, hooks);
+      });
+    });
+
+    container.querySelectorAll('[data-contato-salvar]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = Number(btn.dataset.contatoSalvar);
+        const sel = container.querySelector(`[data-contato-select="${id}"]`);
+        const item = estadoAdmin.listaContatos.itens.find(c => c.id === id);
+        if (!sel || !item) return;
+        const novaSituacao = sel.value;
+        if (novaSituacao === 'arquivado' && item.situacao !== 'arquivado') {
+          estadoAdmin.confirmarArquivar = id;
+          container.innerHTML = renderLayout();
+          vincularEventos(container, hooks);
+          return;
+        }
+        salvarSituacaoContato(id, novaSituacao);
+      });
+    });
+
+    container.querySelectorAll('[data-contato-confirmar-arq]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = Number(btn.dataset.contatoConfirmarArq);
+        salvarSituacaoContato(id, 'arquivado');
+      });
+    });
+
+    container.querySelectorAll('[data-contato-cancelar-arq]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        estadoAdmin.confirmarArquivar = null;
+        container.innerHTML = renderLayout();
+        vincularEventos(container, hooks);
+      });
+    });
+
+    container.querySelectorAll('[data-con-pag]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        estadoAdmin.filtrosContatos.pagina = Math.max(1, Number(btn.dataset.conPag));
+        estadoAdmin.contatoAberto = null;
+        estadoAdmin.confirmarArquivar = null;
+        recarregar();
+      });
+    });
+
+    const conBusca = container.querySelector('#admin-con-busca');
+    if (conBusca) {
+      let debounce;
+      conBusca.addEventListener('input', () => {
+        estadoAdmin.filtrosContatos.q = conBusca.value;
+        estadoAdmin.filtrosContatos.pagina = 1;
+        estadoAdmin.contatoAberto = null;
+        estadoAdmin.confirmarArquivar = null;
+        clearTimeout(debounce);
+        debounce = setTimeout(() => recarregar().then(() => {
+          const novo = container.querySelector('#admin-con-busca');
+          if (novo) { novo.focus(); novo.setSelectionRange(novo.value.length, novo.value.length); }
+        }), 250);
+      });
+    }
+
+    const conSit = container.querySelector('#admin-con-situacao');
+    if (conSit) {
+      conSit.addEventListener('change', () => {
+        estadoAdmin.filtrosContatos.situacao = conSit.value;
+        estadoAdmin.filtrosContatos.pagina = 1;
+        estadoAdmin.contatoAberto = null;
+        estadoAdmin.confirmarArquivar = null;
+        recarregar();
+      });
+    }
 
     const btnNovo = container.querySelector('[data-admin-novo]');
     if (btnNovo) {
