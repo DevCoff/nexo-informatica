@@ -258,7 +258,13 @@ document.addEventListener('click', e=>{
     qtdModal = Math.max(1, Math.min(restante, qtdModal + delta));
     const visor = $('#modal-qtd');
     if (visor) visor.textContent = qtdModal;
-    avisoEstoque?.classList?.remove?.('detalhe-limite');
+    if (avisoEstoque) {
+      const noCarrinho = estado.sacola[produtoModal.id] || 0;
+      avisoEstoque.textContent = noCarrinho > 0
+        ? `${produtoModal.estoque} unidades em estoque (${noCarrinho} no carrinho)`
+        : `${produtoModal.estoque} unidades em estoque`;
+      avisoEstoque.classList?.remove?.('detalhe-limite');
+    }
     return;
   }
   const passoAdd = d.add ? (d.origem === 'modal' ? qtdModal : 1) : -1;
@@ -292,7 +298,8 @@ busca.onkeydown=e=>{
   }
 };
 tela.onchange=e=>{
-  categoria=$('#categoria').value; ordem=$('#ordem').value;catalogo();
+  if(e.target.id!=='categoria' && e.target.id!=='ordem') return;
+  categoria=$('#categoria').value; ordem=$('#ordem').value; catalogo();
   $('#'+e.target.id).focus();
 };
 window.onhashchange=()=>{
