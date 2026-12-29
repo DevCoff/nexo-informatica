@@ -42,10 +42,10 @@ Na primeira inicialização de um volume vazio, o MySQL cria automaticamente as 
 
 ```sh
 # Importar 4 categorias e 50 produtos (idempotente)
-docker compose exec -e DB_USER=root -e DB_PASSWORD="$DB_ROOT_PASSWORD" app php banco/importar.php
+docker compose exec -e DB_USER=root -e DB_PASSWORD="$DB_ROOT_PASSWORD" app php /var/www/banco/importar.php
 
 # Opcional: provisionar administrador local via CLI
-docker compose exec -e DB_USER=root -e DB_PASSWORD="$DB_ROOT_PASSWORD" app php banco/admin.php criar --nome="Admin Local" --email="admin@exemplo.invalid"
+docker compose exec -e DB_USER=root -e DB_PASSWORD="$DB_ROOT_PASSWORD" app php /var/www/banco/admin.php criar --nome="Admin Local" --email="admin@exemplo.invalid"
 ```
 
 Acesse `http://127.0.0.1:8080`. Para encerrar preservando os dados no volume:

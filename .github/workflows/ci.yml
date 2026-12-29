@@ -65,7 +65,7 @@ jobs:
           docker compose exec -T \
             -e DB_USER=root \
             -e DB_PASSWORD="${DB_ROOT_PASSWORD}" \
-            app php banco/importar.php
+            app php /var/www/banco/importar.php
 
           node -e "
             (async () => {
