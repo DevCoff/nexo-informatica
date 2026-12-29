@@ -39,6 +39,53 @@ function aplicar_schema(PDO $db, ?string $caminhoSchema = null): void
     foreach ($comandos as $comando) {
         $db->exec($comando);
     }
+
+    aplicar_migracoes($db);
+}
+
+function coluna_existe(PDO $db, string $tabela, string $coluna): bool
+{
+    $stmt = $db->prepare(
+        'SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = :c
+         LIMIT 1'
+    );
+    $stmt->execute([':t' => $tabela, ':c' => $coluna]);
+    return $stmt->fetch() !== false;
+}
+
+function indice_existe(PDO $db, string $tabela, string $indice): bool
+{
+    $stmt = $db->prepare(
+        'SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND INDEX_NAME = :i
+         LIMIT 1'
+    );
+    $stmt->execute([':t' => $tabela, ':i' => $indice]);
+    return $stmt->fetch() !== false;
+}
+
+function aplicar_migracoes(PDO $db): void
+{
+    $colunasPedidos = [
+        'metodo_pagamento' => "ALTER TABLE pedidos ADD COLUMN metodo_pagamento ENUM('pix', 'cartao') NOT NULL DEFAULT 'pix' AFTER total_centavos",
+        'pagamento_status' => "ALTER TABLE pedidos ADD COLUMN pagamento_status ENUM('aprovado', 'recusado') NOT NULL DEFAULT 'aprovado' AFTER metodo_pagamento",
+        'chave_idempotencia' => 'ALTER TABLE pedidos ADD COLUMN chave_idempotencia VARCHAR(64) DEFAULT NULL AFTER pagamento_status',
+        'estoque_baixado' => 'ALTER TABLE pedidos ADD COLUMN estoque_baixado TINYINT(1) NOT NULL DEFAULT 0 AFTER chave_idempotencia',
+        'estoque_restituido' => 'ALTER TABLE pedidos ADD COLUMN estoque_restituido TINYINT(1) NOT NULL DEFAULT 0 AFTER estoque_baixado',
+        'endereco_resumo' => 'ALTER TABLE pedidos ADD COLUMN endereco_resumo VARCHAR(255) DEFAULT NULL AFTER estoque_restituido',
+    ];
+    foreach ($colunasPedidos as $col => $sql) {
+        if (!coluna_existe($db, 'pedidos', $col)) {
+            $db->exec($sql);
+        }
+    }
+    if (!indice_existe($db, 'pedidos', 'uq_pedidos_idempotencia')) {
+        $db->exec('ALTER TABLE pedidos ADD UNIQUE KEY uq_pedidos_idempotencia (usuario_id, chave_idempotencia)');
+    }
+    if (!coluna_existe($db, 'itens_pedido', 'produto_nome')) {
+        $db->exec("ALTER TABLE itens_pedido ADD COLUMN produto_nome VARCHAR(120) NOT NULL DEFAULT '' AFTER produto_id");
+    }
 }
 
 function localizar_catalogo_json(): string
