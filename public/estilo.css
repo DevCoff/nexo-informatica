@@ -209,3 +209,20 @@ body:has(dialog[open]){overflow:hidden}
   .pilares{grid-template-columns:1fr}
   .acoes-rodape .principal{width:100%}
 }
+
+/* Formulário de contato */
+.form-contato{display:flex;flex-direction:column;gap:14px}
+.campo{display:flex;flex-direction:column;gap:6px}
+.campo label{font-weight:650;font-size:14px;color:var(--escuro)}
+.rotulo-linha{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.contador{font-size:12px;color:#526376}
+.form-contato input,.form-contato textarea{width:100%;font:inherit;color:var(--escuro);background:#f9fbfc;border:1px solid var(--linha);border-radius:12px;padding:11px 14px;min-height:46px;height:auto}
+.form-contato textarea{resize:vertical;min-height:120px;line-height:1.5}
+.form-contato input[aria-invalid=true],.form-contato textarea[aria-invalid=true]{border-color:#b4233c;background:#fff8f9}
+.erro-campo{margin:0;min-height:0;font-size:13px;color:#b4233c;font-weight:600}
+.erro-campo:empty{display:none}
+.status-contato{border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.5;font-weight:600}
+.status-contato:empty{display:none}
+.status-aviso{background:#eef8f4;border:1px solid #96dec6;color:#0b4a3e}
+.status-erro{background:#fff2f4;border:1px solid #e6a8b3;color:#931b30}
+button:disabled{opacity:.65;cursor:not-allowed;filter:none}

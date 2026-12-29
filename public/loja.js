@@ -126,6 +126,12 @@ function render() {
     case 'faq':
       tela.innerHTML = window.NexoInstitucional ? window.NexoInstitucional.faq() : '';
       return;
+    case 'contato':
+      if (window.NexoContato) {
+        tela.innerHTML = window.NexoContato.render();
+        window.NexoContato.vincular(tela);
+      }
+      return;
     default: inicio();
   }
 }
