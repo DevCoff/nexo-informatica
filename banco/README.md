@@ -37,8 +37,10 @@ Recomenda-se separar as credenciais usadas para migração das credenciais usada
 
 ```sh
 php banco/importar.php
-php testes/banco.php
+APP_ENV=test DB_NAME=nexo_test php testes/banco.php
 ```
+
+`testes/banco.php` bloqueia a execução fora de `APP_ENV=test` e `DB_NAME=nexo_test`, limpa os dados sintéticos automaticamente e pode ser reexecutado sem conflitos.
 
 A reexecução de `php banco/importar.php` usa `INSERT IGNORE`: não cria duplicidades nem sobrescreve preços ou estoques editados manualmente.
 
