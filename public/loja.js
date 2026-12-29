@@ -14,6 +14,7 @@ const caminhos = {
   sobre:'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 11V17M12 7V7.3',
   faq:'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M9.5 9.2A2.6 2.6 0 0 1 14.6 10C14.6 11.7 12 12.1 12 14M12 17.3V17.6',
   contato:'M4 5H20A2 2 0 0 1 22 7V17A2 2 0 0 1 20 19H4A2 2 0 0 1 2 17V7A2 2 0 0 1 4 5ZM2 7L12 13L22 7',
+  conta:'M12 12A4 4 0 1 0 12 4A4 4 0 1 0 12 12M4 20C4 16.5 7.5 14.5 12 14.5C16.5 14.5 20 16.5 20 20',
   inicio:'M3 11L12 3L21 11V21H15V14H9V21H3Z',
   catalogo:'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
   buscar:'M18 10A8 8 0 1 1 2 10A8 8 0 1 1 18 10M16 16L22 22',
@@ -28,8 +29,15 @@ function icone(nome) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${caminhos[nome]}"/></svg>`;
 }
 document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin',icone(el.dataset.icon)));
-let produtos = [], categorias = [], categoria = '', ordem = '', timer, focoModal = null, produtoModal = null, qtdModal = 1;
+let produtos = [], categorias = [], categoria = '', ordem = '', timer, focoModal = null, produtoModal = null, qtdModal = 1, favoritosConta = null;
 const estado = {sacola:{}, favoritos:[], pedidos:[]};
+const favoritosAtivos = () => favoritosConta ?? estado.favoritos;
+function atualizarMenuConta() {
+  const el = $('#menu-conta');
+  if (!el || !window.NexoConta) return;
+  const { autenticado, usuario } = window.NexoConta.estadoSessao();
+  el.textContent = autenticado && usuario ? usuario.nome.split(' ')[0] : '';
+}
 try {
   const salvo = JSON.parse(localStorage.getItem('nexo-v1'));
   if (salvo && typeof salvo === 'object') {
@@ -62,7 +70,7 @@ function texto(s) {
 function foto(p) { return `<img src="img/${encodeURIComponent(p.imagem)}.svg" alt="">`; }
 function cartao(p) {
   return `<article class="card">
-    <button class="fav" data-fav="${p.id}" aria-label="Favoritar ${texto(p.nome)}" aria-pressed="${estado.favoritos.includes(p.id)}">${icone('salvos')}</button>
+    <button class="fav" data-fav="${p.id}" aria-label="Favoritar ${texto(p.nome)}" aria-pressed="${favoritosAtivos().includes(p.id)}">${icone('salvos')}</button>
     <button class="foto" data-ver="${p.id}" aria-label="Detalhes de ${texto(p.nome)}">${foto(p)}</button>
     <small>${texto(p.categoria)}</small><h3><button data-ver="${p.id}">${texto(p.nome)}</button></h3>
     <p>${texto(p.descricao)}</p>
@@ -122,7 +130,7 @@ function render() {
     case 'revisao': return revisao();
     case 'pedidos': return pedidos();
     case 'salvos':
-      tela.innerHTML='<h1 class="titulo">Favoritos</h1>'+grade(produtos.filter(p=>estado.favoritos.includes(p.id)));
+      tela.innerHTML='<h1 class="titulo">Favoritos</h1>'+grade(produtos.filter(p=>favoritosAtivos().includes(p.id)));
       if (!tela.querySelector('.card')) painel('Favoritos','<p>Toque no coração de um produto para salvá-lo aqui.</p>');
       return;
     case 'sobre':
@@ -135,6 +143,29 @@ function render() {
       if (window.NexoContato) {
         tela.innerHTML = window.NexoContato.render();
         window.NexoContato.vincular(tela);
+      }
+      return;
+    case 'conta':
+      if (window.NexoConta) {
+        tela.innerHTML = window.NexoConta.render();
+        window.NexoConta.vincular(tela, {
+          reRender: () => { atualizarMenuConta(); render(); },
+          atualizarMenuConta,
+          obterFavoritosLocais: () => [...estado.favoritos],
+          aoEntrar: listaFavs => {
+            favoritosConta = listaFavs;
+            estado.favoritos = [];
+            salvar();
+            atualizarMenuConta();
+          },
+          aoSair: () => {
+            favoritosConta = null;
+            estado.favoritos = [];
+            salvar();
+            atualizarMenuConta();
+            avisar('Você saiu da sua conta.');
+          }
+        });
       }
       return;
     default: inicio();
@@ -164,7 +195,7 @@ function abrirDetalhe(p) {
     : noCarrinho > 0
       ? `${p.estoque} unidades em estoque (${noCarrinho} no carrinho)`
       : `${p.estoque} unidades em estoque`;
-  const favoritado = estado.favoritos.includes(p.id);
+  const favoritado = favoritosAtivos().includes(p.id);
   modal.innerHTML = `<button type="button" class="fechar" autofocus aria-label="Fechar" data-fechar>✕</button>
     <div class="detalhe-midia">${foto(p)}</div>
     <small>${texto(p.categoria)}</small>
@@ -273,13 +304,33 @@ document.addEventListener('click', e=>{
     if (passoAdd !== 0) alterar(Number(d.add||d.menos), passoAdd);
   }
   if(d.fav) {
-    const id=Number(d.fav), ids=estado.favoritos;
-    estado.favoritos=ids.includes(id)?ids.filter(n=>n!==id):[...ids,id];
-    const ativo = estado.favoritos.includes(id);
-    botao.setAttribute('aria-pressed', ativo);
-    document.querySelectorAll(`button[data-fav="${id}"]`).forEach(el => el.setAttribute('aria-pressed', ativo));
-    salvar();
-    if(rota()==='salvos') render();
+    const id = Number(d.fav);
+    if (favoritosConta !== null && window.NexoConta) {
+      const anterior = [...favoritosConta];
+      const ativo = !favoritosConta.includes(id);
+      favoritosConta = ativo ? [...favoritosConta, id] : favoritosConta.filter(n => n !== id);
+      document.querySelectorAll(`button[data-fav="${id}"]`).forEach(el => el.setAttribute('aria-pressed', ativo));
+      if (rota() === 'salvos') render();
+      window.NexoConta.alternarFavoritoRemoto(id).then(res => {
+        if (res.ok) {
+          favoritosConta = res.favoritos;
+        } else {
+          favoritosConta = anterior;
+          avisar(res.mensagem || 'Não foi possível salvar favorito.');
+        }
+        const estadoFinal = favoritosAtivos().includes(id);
+        document.querySelectorAll(`button[data-fav="${id}"]`).forEach(el => el.setAttribute('aria-pressed', estadoFinal));
+        if (rota() === 'salvos') render();
+      });
+    } else {
+      const ids = estado.favoritos;
+      estado.favoritos = ids.includes(id) ? ids.filter(n => n !== id) : [...ids, id];
+      const ativo = estado.favoritos.includes(id);
+      botao.setAttribute('aria-pressed', ativo);
+      document.querySelectorAll(`button[data-fav="${id}"]`).forEach(el => el.setAttribute('aria-pressed', ativo));
+      salvar();
+      if (rota() === 'salvos') render();
+    }
   }
   if(d.cat) { menu.close(); escolherCategoria(d.cat); }
   if('limpar' in d) { busca.value=categoria=ordem=''; catalogo(); }
@@ -321,6 +372,11 @@ async function carregar(){
     $('#atalhos').innerHTML=categorias.map(c=>
       `<button data-cat="${texto(c)}">${icone(c)}${texto(c)}<span>${produtos.filter(p=>p.categoria===c).length}</span></button>`
     ).join('');
+    if (window.NexoConta) {
+      const sess = await window.NexoConta.carregarSessao();
+      if (sess.autenticado) favoritosConta = sess.favoritos;
+      atualizarMenuConta();
+    }
     salvar();render();
   }catch{ tela.innerHTML='<p>Não foi possível carregar o catálogo. Atualize a página para tentar novamente.</p>'; }
 }

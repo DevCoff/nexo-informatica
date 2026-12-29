@@ -1,0 +1,482 @@
+'use strict';
+(function (root) {
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const SENHA_MIN = 12;
+  const olhoAberto = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12S5.5 5 12 5s10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const olhoFechado = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3L21 21M10.6 10.7A3 3 0 0 0 13.3 13.4M9.9 5.2A10.5 10.5 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.3 4.3M6.6 6.6A17.6 17.6 0 0 0 2 12s3.5 7 10 7a10.4 10.4 0 0 0 4.5-1"/></svg>';
+
+  const sessao = {
+    carregada: false,
+    bancoDisponivel: false,
+    autenticado: false,
+    usuario: null,
+    csrf: ''
+  };
+
+  let abaAtiva = 'login';
+  let ocupada = false;
+
+  function escapar(s) {
+    return String(s ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+  }
+
+  function campoSenha(id, name, label, autocomplete) {
+    return `<div class="campo">
+      <label for="${id}">${label}</label>
+      <div class="campo-senha">
+        <input id="${id}" name="${name}" type="password" autocomplete="${autocomplete}" maxlength="128" required aria-describedby="erro-${id}">
+        <button type="button" class="toggle-senha" data-ver-senha="${id}" aria-label="Mostrar ${label.toLowerCase()}" aria-pressed="false">${olhoAberto}</button>
+      </div>
+      <p class="erro-campo" id="erro-${id}" role="alert"></p>
+    </div>`;
+  }
+
+  async function carregarSessao() {
+    if (typeof document !== 'undefined' && document.body?.dataset?.modo === 'portatil') {
+      sessao.carregada = true;
+      sessao.bancoDisponivel = false;
+      sessao.autenticado = false;
+      sessao.usuario = null;
+      sessao.csrf = '';
+      return { autenticado: false, usuario: null, favoritos: [], bancoDisponivel: false };
+    }
+    try {
+      const res = await fetch('conta.php', { credentials: 'same-origin' });
+      if (!res.ok) throw Error();
+      const dados = await res.json();
+      sessao.carregada = true;
+      sessao.bancoDisponivel = Boolean(dados.banco_disponivel);
+      sessao.autenticado = Boolean(dados.autenticado && dados.usuario);
+      sessao.usuario = sessao.autenticado ? dados.usuario : null;
+      sessao.csrf = String(dados.csrf || '');
+      return {
+        autenticado: sessao.autenticado,
+        usuario: sessao.usuario,
+        favoritos: Array.isArray(dados.favoritos) ? dados.favoritos : [],
+        bancoDisponivel: sessao.bancoDisponivel
+      };
+    } catch {
+      sessao.carregada = true;
+      sessao.bancoDisponivel = false;
+      sessao.autenticado = false;
+      sessao.usuario = null;
+      return { autenticado: false, usuario: null, favoritos: [], bancoDisponivel: false };
+    }
+  }
+
+  async function requisicao(url, payload) {
+    const res = await fetch(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': sessao.csrf
+      },
+      body: JSON.stringify(payload)
+    });
+    let dados = null;
+    try { dados = await res.json(); } catch {}
+    if (dados?.csrf) sessao.csrf = String(dados.csrf);
+    return { status: res.status, dados };
+  }
+
+  async function alternarFavoritoRemoto(produtoId) {
+    if (!sessao.autenticado) return { ok: false };
+    try {
+      const { status, dados } = await requisicao('favoritos.php', { acao: 'alternar', produto_id: produtoId });
+      if (status === 200 && dados?.ok) {
+        return { ok: true, ativo: Boolean(dados.ativo), favoritos: Array.isArray(dados.favoritos) ? dados.favoritos : [] };
+      }
+      return { ok: false, mensagem: dados?.mensagem || 'Não foi possível salvar favorito.' };
+    } catch {
+      return { ok: false, mensagem: 'Não foi possível salvar favorito agora.' };
+    }
+  }
+
+  function render() {
+    if (typeof document !== 'undefined' && document.body?.dataset?.modo === 'portatil') {
+      return `<section class="painel institucional">
+        <small>Conta</small>
+        <h1>Minha conta</h1>
+        <div class="status-contato status-aviso">Os recursos de cadastro, login e sincronização de favoritos exigem o servidor online com banco de dados e estão indisponíveis na versão portátil demonstrativa.</div>
+        <p class="lead">Você continua podendo explorar o catálogo, salvar favoritos localmente, usar o carrinho e simular pedidos como visitante.</p>
+        <div class="acoes-rodape"><a class="acao principal" href="#catalogo">Explorar catálogo</a></div>
+      </section>`;
+    }
+
+    if (sessao.carregada && !sessao.bancoDisponivel) {
+      return `<section class="painel institucional">
+        <small>Conta</small>
+        <h1>Minha conta</h1>
+        <div class="status-contato status-aviso">Os recursos de conta exigem conexão com o banco de dados, indisponível neste ambiente.</div>
+        <p class="lead">A navegação, o carrinho, os favoritos locais e a simulação de pedidos continuam funcionando normalmente como visitante.</p>
+        <div class="acoes-rodape"><a class="acao principal" href="#catalogo">Explorar catálogo</a></div>
+      </section>`;
+    }
+
+    if (sessao.autenticado && sessao.usuario) {
+      return `<section class="painel institucional">
+        <small>Minha conta</small>
+        <div class="conta-topo">
+          <div>
+            <h1>Olá, ${escapar(sessao.usuario.nome)}</h1>
+            <p class="conta-email">${escapar(sessao.usuario.email)}</p>
+          </div>
+          <button type="button" id="conta-sair" class="botao-secundario">Sair</button>
+        </div>
+        <div id="conta-status-geral" class="status-contato" role="status" aria-live="polite"></div>
+
+        <form id="form-perfil" class="form-contato bloco-conta" novalidate>
+          <h2>Dados do perfil</h2>
+          <div class="campo">
+            <label for="perfil-nome">Nome</label>
+            <input id="perfil-nome" name="nome" type="text" maxlength="120" autocomplete="name" required value="${escapar(sessao.usuario.nome)}" aria-describedby="erro-perfil-nome">
+            <p class="erro-campo" id="erro-perfil-nome" role="alert"></p>
+          </div>
+          <div class="campo">
+            <label for="perfil-email">E-mail</label>
+            <input id="perfil-email" name="email" type="email" maxlength="160" autocomplete="email" required value="${escapar(sessao.usuario.email)}" aria-describedby="erro-perfil-email">
+            <p class="erro-campo" id="erro-perfil-email" role="alert"></p>
+          </div>
+          <div id="perfil-status" class="status-contato" role="status" aria-live="polite"></div>
+          <button type="submit" id="perfil-salvar" class="principal">Salvar perfil</button>
+        </form>
+
+        <form id="form-senha" class="form-contato bloco-conta" novalidate>
+          <h2>Alterar senha</h2>
+          <p class="dica-campo">Informe sua senha atual e escolha uma nova senha com pelo menos ${SENHA_MIN} caracteres (frases e colagem são permitidas).</p>
+          ${campoSenha('senha-atual', 'senha_atual', 'Senha atual', 'current-password')}
+          ${campoSenha('nova-senha', 'nova_senha', 'Nova senha', 'new-password')}
+          ${campoSenha('nova-confirmacao', 'confirmacao', 'Confirmar nova senha', 'new-password')}
+          <div id="senha-status" class="status-contato" role="status" aria-live="polite"></div>
+          <button type="submit" id="senha-salvar" class="principal">Atualizar senha</button>
+        </form>
+
+        <div class="acoes-rodape">
+          <a class="link" href="#salvos">Ver meus favoritos</a>
+          <a class="link" href="#catalogo">Voltar ao catálogo</a>
+        </div>
+      </section>`;
+    }
+
+    const ehLogin = abaAtiva === 'login';
+    return `<section class="painel institucional">
+      <small>Minha conta</small>
+      <h1>${ehLogin ? 'Entrar na sua conta' : 'Criar conta de cliente'}</h1>
+      <p class="lead">Acesse seus favoritos sincronizados entre dispositivos ou continue navegando e simulando pedidos como visitante.</p>
+
+      <div class="abas-conta" role="tablist" aria-label="Opções de acesso">
+        <button type="button" role="tab" id="tab-login" data-aba="login" aria-selected="${ehLogin}">Entrar</button>
+        <button type="button" role="tab" id="tab-cadastro" data-aba="cadastro" aria-selected="${!ehLogin}">Criar conta</button>
+      </div>
+
+      ${ehLogin ? `
+        <form id="form-login" class="form-contato" novalidate>
+          <div class="campo">
+            <label for="login-email">E-mail</label>
+            <input id="login-email" name="email" type="email" maxlength="160" autocomplete="email" required aria-describedby="erro-login-email">
+            <p class="erro-campo" id="erro-login-email" role="alert"></p>
+          </div>
+          ${campoSenha('login-senha', 'senha', 'Senha', 'current-password')}
+          <div id="login-status" class="status-contato" role="status" aria-live="polite"></div>
+          <button type="submit" id="login-enviar" class="principal">Entrar</button>
+        </form>
+      ` : `
+        <div class="status-contato status-aviso aviso-academico">Demonstração acadêmica: utilize dados fictícios e uma senha exclusiva com pelo menos ${SENHA_MIN} caracteres (frases com espaços e colagem são permitidas).</div>
+        <form id="form-cadastro" class="form-contato" novalidate>
+          <div class="campo">
+            <label for="cad-nome">Nome</label>
+            <input id="cad-nome" name="nome" type="text" maxlength="120" autocomplete="name" required aria-describedby="erro-cad-nome">
+            <p class="erro-campo" id="erro-cad-nome" role="alert"></p>
+          </div>
+          <div class="campo">
+            <label for="cad-email">E-mail</label>
+            <input id="cad-email" name="email" type="email" maxlength="160" autocomplete="email" required aria-describedby="erro-cad-email">
+            <p class="erro-campo" id="erro-cad-email" role="alert"></p>
+          </div>
+          ${campoSenha('cad-senha', 'senha', 'Senha', 'new-password')}
+          ${campoSenha('cad-confirmacao', 'confirmacao', 'Confirmar senha', 'new-password')}
+          <div id="cad-status" class="status-contato" role="status" aria-live="polite"></div>
+          <button type="submit" id="cad-enviar" class="principal">Criar conta</button>
+        </form>
+      `}
+
+      <div class="acoes-rodape">
+        <a class="link" href="#catalogo">Continuar como visitante</a>
+      </div>
+    </section>`;
+  }
+
+  function definirErros(form, mapaCampos, erros) {
+    let primeiro = null;
+    for (const [chave, idInput] of Object.entries(mapaCampos)) {
+      const input = form.querySelector('#' + idInput);
+      const saida = form.querySelector('#erro-' + idInput);
+      const msg = erros[chave] || '';
+      if (saida) saida.textContent = msg;
+      if (input) {
+        if (msg) {
+          input.setAttribute('aria-invalid', 'true');
+          if (!primeiro) primeiro = input;
+        } else {
+          input.removeAttribute('aria-invalid');
+        }
+      }
+    }
+    return primeiro;
+  }
+
+  function definirStatus(el, tipo, msg) {
+    if (!el) return;
+    el.className = 'status-contato' + (tipo ? ' status-' + tipo : '');
+    el.textContent = msg;
+  }
+
+  function vincular(container, hooks) {
+    container.querySelectorAll('[data-aba]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        abaAtiva = btn.dataset.aba;
+        hooks.reRender();
+      });
+    });
+
+    container.querySelectorAll('[data-ver-senha]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const input = container.querySelector('#' + btn.dataset.verSenha);
+        if (!input) return;
+        const mostrar = input.type === 'password';
+        input.type = mostrar ? 'text' : 'password';
+        btn.setAttribute('aria-pressed', String(mostrar));
+        btn.setAttribute('aria-label', (mostrar ? 'Ocultar' : 'Mostrar') + ' senha');
+        btn.innerHTML = mostrar ? olhoFechado : olhoAberto;
+      });
+    });
+
+    const formLogin = container.querySelector('#form-login');
+    if (formLogin) {
+      formLogin.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (ocupada) return;
+        const email = formLogin.querySelector('#login-email').value.trim();
+        const senha = formLogin.querySelector('#login-senha').value;
+        const statusEl = formLogin.querySelector('#login-status');
+        const erros = {};
+        if (!email || !emailRegex.test(email)) erros.email = 'Informe um endereço de e-mail válido.';
+        if (!senha) erros.senha = 'Informe sua senha.';
+        const foco = definirErros(formLogin, { email: 'login-email', senha: 'login-senha' }, erros);
+        if (foco) { foco.focus?.(); return; }
+
+        const btn = formLogin.querySelector('#login-enviar');
+        ocupada = true;
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+        btn.textContent = 'Entrando...';
+        definirStatus(statusEl, '', '');
+
+        try {
+          const { status, dados } = await requisicao('conta.php', {
+            acao: 'login',
+            email,
+            senha,
+            favoritos_locais: hooks.obterFavoritosLocais()
+          });
+          if (status === 200 && dados?.ok && dados.usuario) {
+            sessao.autenticado = true;
+            sessao.usuario = dados.usuario;
+            hooks.aoEntrar(Array.isArray(dados.favoritos) ? dados.favoritos : []);
+            hooks.reRender();
+          } else {
+            definirStatus(statusEl, 'erro', dados?.mensagem || 'E-mail ou senha inválidos.');
+          }
+        } catch {
+          definirStatus(statusEl, 'erro', 'Não foi possível conectar ao servidor agora.');
+        } finally {
+          ocupada = false;
+          if (btn.isConnected) {
+            btn.disabled = false;
+            btn.removeAttribute('aria-busy');
+            btn.textContent = 'Entrar';
+          }
+        }
+      });
+    }
+
+    const formCad = container.querySelector('#form-cadastro');
+    if (formCad) {
+      formCad.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (ocupada) return;
+        const nome = formCad.querySelector('#cad-nome').value.trim();
+        const email = formCad.querySelector('#cad-email').value.trim();
+        const senha = formCad.querySelector('#cad-senha').value;
+        const confirmacao = formCad.querySelector('#cad-confirmacao').value;
+        const statusEl = formCad.querySelector('#cad-status');
+        const mapa = { nome: 'cad-nome', email: 'cad-email', senha: 'cad-senha', confirmacao: 'cad-confirmacao' };
+        const erros = {};
+        if (nome.length < 2) erros.nome = 'Informe pelo menos 2 caracteres.';
+        if (!emailRegex.test(email)) erros.email = 'Informe um endereço de e-mail válido.';
+        if (senha.length < SENHA_MIN || !senha.trim()) erros.senha = `Use pelo menos ${SENHA_MIN} caracteres (frases são permitidas).`;
+        if (confirmacao !== senha) erros.confirmacao = 'As senhas não coincidem.';
+        const foco = definirErros(formCad, mapa, erros);
+        if (foco) { foco.focus?.(); return; }
+
+        const btn = formCad.querySelector('#cad-enviar');
+        ocupada = true;
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+        btn.textContent = 'Criando conta...';
+        definirStatus(statusEl, '', '');
+
+        try {
+          const { status, dados } = await requisicao('conta.php', {
+            acao: 'cadastro',
+            nome,
+            email,
+            senha,
+            confirmacao,
+            favoritos_locais: hooks.obterFavoritosLocais()
+          });
+          if (status === 201 && dados?.ok && dados.usuario) {
+            sessao.autenticado = true;
+            sessao.usuario = dados.usuario;
+            hooks.aoEntrar(Array.isArray(dados.favoritos) ? dados.favoritos : []);
+            hooks.reRender();
+          } else {
+            const f = definirErros(formCad, mapa, dados?.erros || {});
+            definirStatus(statusEl, 'erro', dados?.mensagem || 'Não foi possível concluir o cadastro.');
+            f?.focus?.();
+          }
+        } catch {
+          definirStatus(statusEl, 'erro', 'Não foi possível conectar ao servidor agora.');
+        } finally {
+          ocupada = false;
+          if (btn.isConnected) {
+            btn.disabled = false;
+            btn.removeAttribute('aria-busy');
+            btn.textContent = 'Criar conta';
+          }
+        }
+      });
+    }
+
+    const btnSair = container.querySelector('#conta-sair');
+    if (btnSair) {
+      btnSair.addEventListener('click', async () => {
+        if (ocupada) return;
+        ocupada = true;
+        btnSair.disabled = true;
+        btnSair.textContent = 'Saindo...';
+        try {
+          await requisicao('conta.php', { acao: 'logout' });
+        } finally {
+          sessao.autenticado = false;
+          sessao.usuario = null;
+          abaAtiva = 'login';
+          ocupada = false;
+          hooks.aoSair();
+          hooks.reRender();
+        }
+      });
+    }
+
+    const formPerfil = container.querySelector('#form-perfil');
+    if (formPerfil) {
+      formPerfil.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (ocupada) return;
+        const nome = formPerfil.querySelector('#perfil-nome').value.trim();
+        const email = formPerfil.querySelector('#perfil-email').value.trim();
+        const statusEl = formPerfil.querySelector('#perfil-status');
+        const mapa = { nome: 'perfil-nome', email: 'perfil-email' };
+        const erros = {};
+        if (nome.length < 2) erros.nome = 'Informe pelo menos 2 caracteres.';
+        if (!emailRegex.test(email)) erros.email = 'Informe um endereço de e-mail válido.';
+        const foco = definirErros(formPerfil, mapa, erros);
+        if (foco) { foco.focus?.(); return; }
+
+        const btn = formPerfil.querySelector('#perfil-salvar');
+        ocupada = true;
+        btn.disabled = true;
+        btn.textContent = 'Salvando...';
+        definirStatus(statusEl, '', '');
+
+        try {
+          const { status, dados } = await requisicao('conta.php', { acao: 'perfil', nome, email });
+          if (status === 200 && dados?.ok && dados.usuario) {
+            sessao.usuario = dados.usuario;
+            hooks.atualizarMenuConta();
+            const h1 = container.querySelector('h1');
+            const mail = container.querySelector('.conta-email');
+            if (h1) h1.textContent = 'Olá, ' + dados.usuario.nome;
+            if (mail) mail.textContent = dados.usuario.email;
+            definirStatus(statusEl, 'sucesso', dados.mensagem || 'Dados do perfil atualizados.');
+          } else {
+            const f = definirErros(formPerfil, mapa, dados?.erros || {});
+            definirStatus(statusEl, 'erro', dados?.mensagem || 'Não foi possível atualizar o perfil.');
+            f?.focus?.();
+          }
+        } catch {
+          definirStatus(statusEl, 'erro', 'Erro ao conectar ao servidor.');
+        } finally {
+          ocupada = false;
+          if (btn.isConnected) {
+            btn.disabled = false;
+            btn.textContent = 'Salvar perfil';
+          }
+        }
+      });
+    }
+
+    const formSenha = container.querySelector('#form-senha');
+    if (formSenha) {
+      formSenha.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (ocupada) return;
+        const senha_atual = formSenha.querySelector('#senha-atual').value;
+        const nova_senha = formSenha.querySelector('#nova-senha').value;
+        const confirmacao = formSenha.querySelector('#nova-confirmacao').value;
+        const statusEl = formSenha.querySelector('#senha-status');
+        const mapa = { senha_atual: 'senha-atual', nova_senha: 'nova-senha', confirmacao: 'nova-confirmacao' };
+        const erros = {};
+        if (!senha_atual) erros.senha_atual = 'Informe sua senha atual.';
+        if (nova_senha.length < SENHA_MIN || !nova_senha.trim()) erros.nova_senha = `Use pelo menos ${SENHA_MIN} caracteres (frases são permitidas).`;
+        if (confirmacao !== nova_senha) erros.confirmacao = 'As senhas não coincidem.';
+        const foco = definirErros(formSenha, mapa, erros);
+        if (foco) { foco.focus?.(); return; }
+
+        const btn = formSenha.querySelector('#senha-salvar');
+        ocupada = true;
+        btn.disabled = true;
+        btn.textContent = 'Atualizando...';
+        definirStatus(statusEl, '', '');
+
+        try {
+          const { status, dados } = await requisicao('conta.php', { acao: 'senha', senha_atual, nova_senha, confirmacao });
+          if (status === 200 && dados?.ok) {
+            formSenha.reset();
+            definirErros(formSenha, mapa, {});
+            definirStatus(statusEl, 'sucesso', dados.mensagem || 'Senha alterada com sucesso.');
+          } else {
+            const f = definirErros(formSenha, mapa, dados?.erros || {});
+            definirStatus(statusEl, 'erro', dados?.mensagem || 'Não foi possível alterar a senha.');
+            f?.focus?.();
+          }
+        } catch {
+          definirStatus(statusEl, 'erro', 'Erro ao conectar ao servidor.');
+        } finally {
+          ocupada = false;
+          if (btn.isConnected) {
+            btn.disabled = false;
+            btn.textContent = 'Atualizar senha';
+          }
+        }
+      });
+    }
+  }
+
+  function estadoSessao() {
+    return { autenticado: sessao.autenticado, usuario: sessao.usuario, bancoDisponivel: sessao.bancoDisponivel };
+  }
+
+  root.NexoConta = { carregarSessao, alternarFavoritoRemoto, render, vincular, estadoSessao };
+})(typeof window !== 'undefined' ? window : globalThis);
