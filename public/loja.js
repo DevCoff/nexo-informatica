@@ -14,6 +14,7 @@ const caminhos = {
   sobre:'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 11V17M12 7V7.3',
   faq:'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M9.5 9.2A2.6 2.6 0 0 1 14.6 10C14.6 11.7 12 12.1 12 14M12 17.3V17.6',
   contato:'M4 5H20A2 2 0 0 1 22 7V17A2 2 0 0 1 20 19H4A2 2 0 0 1 2 17V7A2 2 0 0 1 4 5ZM2 7L12 13L22 7',
+  privacidade:'M12 3L19 6V11C19 16 15.8 19.8 12 21C8.2 19.8 5 16 5 11V6L12 3ZM12 9V13M12 16V16.3',
   conta:'M12 12A4 4 0 1 0 12 4A4 4 0 1 0 12 12M4 20C4 16.5 7.5 14.5 12 14.5C16.5 14.5 20 16.5 20 20',
   admin:'M12 3L20 7V12C20 16.5 16.8 20.4 12 21.5C7.2 20.4 4 16.5 4 12V7L12 3ZM9.5 12L11.2 13.7L14.8 10.2',
   instalar:'M12 3V15M12 15L7 10M12 15L17 10M4 19H20',
@@ -212,6 +213,9 @@ function render() {
     case 'faq':
       tela.innerHTML = window.NexoInstitucional ? window.NexoInstitucional.faq() : '';
       return;
+    case 'privacidade':
+      tela.innerHTML = window.NexoInstitucional ? window.NexoInstitucional.privacidade() : '';
+      return;
     case 'contato':
       if (window.NexoContato) {
         tela.innerHTML = window.NexoContato.render();
@@ -231,12 +235,12 @@ function render() {
             salvar();
             atualizarMenuConta();
           },
-          aoSair: () => {
+          aoSair: (confirmado = true) => {
             favoritosConta = null;
             estado.favoritos = [];
             salvar();
             atualizarMenuConta();
-            avisar('Você saiu da sua conta.');
+            if (confirmado) avisar('Você saiu da sua conta.');
           }
         };
         tela.innerHTML = window.NexoConta.render(hooksConta);
@@ -370,8 +374,10 @@ function escolherCategoria(nome) {
 
 document.addEventListener('click', e=>{
   const botao = e.target.closest('button');
-  if(!botao || !produtos.length) return;
+  if(!botao) return;
   const d = botao.dataset;
+  if('recarregar' in d) { location.reload(); return; }
+  if(!produtos.length) return;
   if(d.ver) {
     const p = produtos.find(p=>p.id===Number(d.ver));
     if (!p) return;
@@ -467,10 +473,25 @@ window.onhashchange=()=>{
   else window.scrollTo(0,0);
   rotaAnterior = destino;
 };
+window.addEventListener?.('pageshow', e => {
+  if (e.persisted && produtos.length) {
+    atualizarMenuConta();
+    render();
+  }
+});
 window.NexoAvisar = avisar;
 window.NexoRecarregarCatalogo = recarregarCatalogoOnline;
 async function carregar(){
   if (window.NexoPwa) window.NexoPwa.inicializar();
+  if (window.NexoConta?.iniciarSincronizacaoAbas) {
+    window.NexoConta.iniciarSincronizacaoAbas(() => {
+      favoritosConta = null;
+      estado.favoritos = [];
+      salvar();
+      atualizarMenuConta();
+      if (produtos.length) render();
+    });
+  }
   if (document.body?.dataset?.modo !== 'portatil' && !produtos.length) {
     tela.innerHTML = skeletonCatalogo();
   }
@@ -490,9 +511,9 @@ async function carregar(){
     const semRede = Boolean(window.NexoPwa?.estaOffline?.());
     if (semRede) {
       window.NexoPwa?.atualizarBarraRede(false);
-      tela.innerHTML = '<section class="painel institucional"><h1>Sem conexão com a internet</h1><p>Não foi possível carregar o catálogo atualizado. Seu carrinho local continua preservado.</p><button type="button" class="principal" onclick="location.reload()">Tentar novamente</button></section>';
+      tela.innerHTML = '<section class="painel institucional"><h1>Sem conexão com a internet</h1><p>Não foi possível carregar o catálogo atualizado. Seu carrinho local continua preservado.</p><button type="button" class="principal" data-recarregar>Tentar novamente</button></section>';
     } else {
-      tela.innerHTML = '<section class="painel institucional"><h1>Serviço temporariamente indisponível</h1><p>O servidor não respondeu ao carregar o catálogo. Atualize a página para tentar novamente.</p><button type="button" class="principal" onclick="location.reload()">Tentar novamente</button></section>';
+      tela.innerHTML = '<section class="painel institucional"><h1>Serviço temporariamente indisponível</h1><p>O servidor não respondeu ao carregar o catálogo. Atualize a página para tentar novamente.</p><button type="button" class="principal" data-recarregar>Tentar novamente</button></section>';
     }
   }
 }

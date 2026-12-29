@@ -153,5 +153,57 @@
     </section>`;
   }
 
-  root.NexoInstitucional = { sobre, faq };
+  function privacidade() {
+    return `<section class="painel institucional">
+      <small>Privacidade e transparência</small>
+      <h1>Aviso de privacidade</h1>
+      <p class="lead">A Nexo Informática é uma aplicação fictícia desenvolvida para fins acadêmicos e demonstrativos. Não há vendas reais, entregas físicas ou cobranças financeiras.</p>
+
+      <div class="bloco-texto">
+        <h2>Recomendação de uso</h2>
+        <p>Como este ambiente tem finalidade exclusivamente educacional, utilize sempre dados fictícios (nome, e-mail, endereço e telefone inventados) e uma senha exclusiva para testes. Nunca informe números reais de cartão, CVV, CPF ou documentos pessoais.</p>
+      </div>
+
+      <div class="bloco-texto">
+        <h2>Quais dados são coletados e para que servem</h2>
+        <ul>
+          <li><strong>Conta de cliente (opcional):</strong> nome, e-mail e senha protegida com hash criptográfico (nunca armazenada em texto puro), usados apenas para autenticação, sincronização de favoritos e histórico de pedidos simulados.</li>
+          <li><strong>Endereços de entrega (opcional):</strong> CEP, logradouro, número, complemento, bairro, cidade e UF, usados para demonstrar o fluxo de checkout e exibir o resumo de entrega nos pedidos simulados.</li>
+          <li><strong>Pedidos simulados:</strong> itens, quantidades, valores fictícios e método de simulação escolhido (Pix ou cartão simulado), sem qualquer cobrança ou integração financeira real.</li>
+          <li><strong>Formulário de contato:</strong> nome, e-mail, assunto e mensagem informados voluntariamente para demonstração do protocolo de atendimento, além de identificador técnico resumido (hash temporário) para evitar envios repetidos abusivos.</li>
+        </ul>
+      </div>
+
+      <div class="bloco-texto">
+        <h2>Armazenamento e infraestrutura</h2>
+        <p>Os dados cadastrados no modo online são processados pelo servidor PHP da aplicação e armazenados em banco de dados relacional compatível com MySQL (como TiDB Cloud na demonstração hospedada ou MySQL local via Docker). A aplicação é hospedada em infraestrutura gratuita de demonstração (como Render), com conexões criptografadas em produção.</p>
+        <p>Na versão portátil offline ou na navegação como visitante, apenas os itens do carrinho, favoritos locais e resumos de demonstração ficam salvos no armazenamento local do próprio navegador, sem envio a servidores externos.</p>
+      </div>
+
+      <div class="bloco-texto">
+        <h2>Cookies e armazenamento local</h2>
+        <p>A Nexo utiliza exclusivamente recursos essenciais ao funcionamento da loja:</p>
+        <ul>
+          <li><strong>Cookie de sessão (<code>nexo_sessao</code>):</strong> mantém o login ativo com proteções técnicas (<code>HttpOnly</code>, <code>SameSite=Lax</code> e <code>Secure</code> em HTTPS), expiração por inatividade no servidor e proteção contra CSRF.</li>
+          <li><strong>Armazenamento local do navegador:</strong> preserva o carrinho local e sincroniza o encerramento de sessão entre abas abertas, sem armazenar senhas ou dados pessoais desnecessários.</li>
+          <li><strong>Cache offline (PWA):</strong> guarda somente arquivos públicos estáticos da interface (CSS, scripts, ícones e ilustrações). Respostas autenticadas, dados pessoais e endpoints dinâmicos não são armazenados em cache.</li>
+        </ul>
+        <p>Não utilizamos cookies de publicidade, rastreamento comportamental ou scripts de terceiros para análise de perfil.</p>
+      </div>
+
+      <div class="bloco-texto">
+        <h2>Correção e exclusão de dados</h2>
+        <p>Clientes autenticados podem alterar nome, e-mail, senha e endereços diretamente na página <a href="#conta">Minha conta</a>, bem como solicitar a exclusão definitiva da própria conta mediante confirmação explícita e validação de senha. Ao excluir a conta, o cadastro, os endereços e os favoritos vinculados são removidos e o endereço exibido em eventuais pedidos simulados anteriores é anonimizado.</p>
+        <p>Para dúvidas ou solicitações adicionais relacionadas a mensagens enviadas pelo formulário, utilize a página <a href="#contato">Fale conosco</a> informando o número de protocolo.</p>
+      </div>
+
+      <div class="acoes-rodape">
+        <a class="acao principal" href="#conta">Gerenciar minha conta</a>
+        <a class="link" href="#faq">Perguntas frequentes</a>
+        <a class="link" href="#contato">Fale conosco</a>
+      </div>
+    </section>`;
+  }
+
+  root.NexoInstitucional = { sobre, faq, privacidade };
 })(typeof window !== 'undefined' ? window : globalThis);

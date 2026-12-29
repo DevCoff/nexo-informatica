@@ -55,9 +55,28 @@
     contatoAberto: null,
     confirmarArquivar: null,
     editando: null,
+    reauthPendente: null,
     aviso: { tipo: '', texto: '' },
     ocupado: false
   };
+
+  function limparEstado() {
+    estadoAdmin.csrf = '';
+    estadoAdmin.metricas = null;
+    estadoAdmin.lista = { itens: [], total: 0, pagina: 1, total_paginas: 1 };
+    estadoAdmin.listaPedidos = { itens: [], total: 0, pagina: 1, total_paginas: 1, transicoes: {} };
+    estadoAdmin.pedidoAberto = null;
+    estadoAdmin.pedidoDetalhe = null;
+    estadoAdmin.listaClientes = { itens: [], total: 0, pagina: 1, total_paginas: 1 };
+    estadoAdmin.clienteAberto = null;
+    estadoAdmin.clientePedidos = [];
+    estadoAdmin.listaContatos = { itens: [], total: 0, pagina: 1, total_paginas: 1 };
+    estadoAdmin.contatoAberto = null;
+    estadoAdmin.confirmarArquivar = null;
+    estadoAdmin.editando = null;
+    estadoAdmin.reauthPendente = null;
+    estadoAdmin.aviso = { tipo: '', texto: '' };
+  }
 
   function escapar(s) {
     return String(s ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -464,6 +483,21 @@
     const avisoHtml = estadoAdmin.aviso.texto
       ? `<div id="admin-aviso" class="status-contato status-${estadoAdmin.aviso.tipo}" role="status" aria-live="polite">${escapar(estadoAdmin.aviso.texto)}</div>`
       : '<div id="admin-aviso" class="status-contato" role="status" aria-live="polite"></div>';
+    const reauthHtml = estadoAdmin.reauthPendente
+      ? `<form id="form-admin-reauth" class="admin-reauth" novalidate>
+          <h2>Confirme sua senha de administrador</h2>
+          <p class="dica-campo">${escapar(estadoAdmin.reauthPendente.mensagem)}</p>
+          <div class="campo">
+            <label for="admin-reauth-senha">Senha atual</label>
+            <input id="admin-reauth-senha" name="senha_atual" type="password" autocomplete="current-password" maxlength="128" required>
+          </div>
+          <div id="admin-reauth-status" class="status-contato" role="status" aria-live="polite"></div>
+          <div class="acoes-rodape">
+            <button type="submit" id="admin-reauth-enviar" class="principal">Confirmar e continuar</button>
+            <button type="button" class="botao-secundario" data-admin-reauth-cancelar>Cancelar</button>
+          </div>
+        </form>`
+      : '';
 
     return `<div class="admin-shell">
       <aside class="admin-sidebar" aria-label="Navegação administrativa">
@@ -479,6 +513,7 @@
       </aside>
       <section class="painel admin-conteudo">
         ${avisoHtml}
+        ${reauthHtml}
         ${renderConteudoAba()}
       </section>
     </div>`;
@@ -498,8 +533,14 @@
 
   async function carregarDados() {
     const dash = await apiGet({ acao: 'dashboard' });
-    if (dash.status === 401) return { acesso: 401, mensagem: 'Entre com uma conta de administrador para acessar o painel.' };
-    if (dash.status === 403) return { acesso: 403, mensagem: 'Acesso restrito a administradores.' };
+    if (dash.status === 401) {
+      limparEstado();
+      return { acesso: 401, mensagem: dash.dados?.mensagem || 'Entre com uma conta de administrador para acessar o painel.' };
+    }
+    if (dash.status === 403) {
+      limparEstado();
+      return { acesso: 403, mensagem: 'Acesso restrito a administradores.' };
+    }
     if (dash.status !== 200 || !dash.dados?.ok) return { acesso: 503, mensagem: dash.dados?.mensagem || 'Painel administrativo indisponível no momento.' };
 
     estadoAdmin.metricas = dash.dados.metricas;
@@ -594,6 +635,56 @@
       vincularEventos(container, hooks);
     };
 
+    const formReauth = container.querySelector('#form-admin-reauth');
+    if (formReauth) {
+      formReauth.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (estadoAdmin.ocupado) return;
+        const senha = formReauth.querySelector('#admin-reauth-senha').value;
+        const statusEl = formReauth.querySelector('#admin-reauth-status');
+        if (!senha) {
+          statusEl.className = 'status-contato status-erro';
+          statusEl.textContent = 'Informe sua senha atual.';
+          return;
+        }
+        const btn = formReauth.querySelector('#admin-reauth-enviar');
+        estadoAdmin.ocupado = true;
+        btn.disabled = true;
+        btn.textContent = 'Validando...';
+        try {
+          const res = await apiPost({ acao: 'reautenticar', senha_atual: senha });
+          if (res.status === 200 && res.dados?.ok) {
+            const retomar = estadoAdmin.reauthPendente?.retomar;
+            estadoAdmin.reauthPendente = null;
+            estadoAdmin.ocupado = false;
+            if (typeof retomar === 'function') {
+              await retomar();
+            } else {
+              estadoAdmin.aviso = { tipo: 'sucesso', texto: res.dados.mensagem || 'Reautenticação confirmada.' };
+              await recarregar();
+            }
+            return;
+          }
+          statusEl.className = 'status-contato status-erro';
+          statusEl.textContent = res.dados?.mensagem || 'Senha inválida.';
+        } finally {
+          estadoAdmin.ocupado = false;
+          if (btn.isConnected) {
+            btn.disabled = false;
+            btn.textContent = 'Confirmar e continuar';
+          }
+        }
+      });
+    }
+
+    container.querySelectorAll('[data-admin-reauth-cancelar]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        estadoAdmin.reauthPendente = null;
+        container.innerHTML = renderLayout();
+        vincularEventos(container, hooks);
+      });
+    });
+
     container.querySelectorAll('[data-admin-aba]').forEach(btn => {
       btn.addEventListener('click', () => {
         estadoAdmin.aba = btn.dataset.adminAba;
@@ -631,31 +722,41 @@
       });
     });
 
+    const executarAtualizacaoPedido = async (id, novoStatus) => {
+      if (estadoAdmin.ocupado) return;
+      estadoAdmin.ocupado = true;
+      try {
+        const res = await apiPost({ acao: 'atualizar_pedido', id, status: novoStatus });
+        if (res.status === 200 && res.dados?.ok) {
+          if (res.dados.metricas) estadoAdmin.metricas = res.dados.metricas;
+          if (res.dados.pedido) estadoAdmin.pedidoDetalhe = res.dados.pedido;
+          estadoAdmin.aviso = { tipo: 'sucesso', texto: res.dados.mensagem };
+          if (res.dados.estoque_restituido_agora) {
+            await hooks.recarregarCatalogo();
+          }
+          await recarregar();
+        } else if (res.status === 403 && res.dados?.reautenticacao_necessaria) {
+          estadoAdmin.reauthPendente = {
+            mensagem: res.dados.mensagem || 'Confirme sua senha de administrador para cancelar este pedido.',
+            retomar: () => executarAtualizacaoPedido(id, novoStatus)
+          };
+          container.innerHTML = renderLayout();
+          vincularEventos(container, hooks);
+        } else {
+          estadoAdmin.aviso = { tipo: 'erro', texto: res.dados?.mensagem || 'Não foi possível atualizar a situação do pedido.' };
+          await recarregar();
+        }
+      } finally {
+        estadoAdmin.ocupado = false;
+      }
+    };
+
     container.querySelectorAll('[data-pedido-salvar]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        if (estadoAdmin.ocupado) return;
+      btn.addEventListener('click', () => {
         const id = Number(btn.dataset.pedidoSalvar);
         const sel = container.querySelector(`[data-pedido-select="${id}"]`);
         if (!sel) return;
-        estadoAdmin.ocupado = true;
-        btn.disabled = true;
-        try {
-          const res = await apiPost({ acao: 'atualizar_pedido', id, status: sel.value });
-          if (res.status === 200 && res.dados?.ok) {
-            if (res.dados.metricas) estadoAdmin.metricas = res.dados.metricas;
-            if (res.dados.pedido) estadoAdmin.pedidoDetalhe = res.dados.pedido;
-            estadoAdmin.aviso = { tipo: 'sucesso', texto: res.dados.mensagem };
-            if (res.dados.estoque_restituido_agora) {
-              await hooks.recarregarCatalogo();
-            }
-            await recarregar();
-          } else {
-            estadoAdmin.aviso = { tipo: 'erro', texto: res.dados?.mensagem || 'Não foi possível atualizar a situação do pedido.' };
-            await recarregar();
-          }
-        } finally {
-          estadoAdmin.ocupado = false;
-        }
+        executarAtualizacaoPedido(id, sel.value);
       });
     });
 
@@ -890,26 +991,34 @@
       });
     });
 
-    container.querySelectorAll('[data-admin-status]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        if (estadoAdmin.ocupado) return;
-        const id = Number(btn.dataset.adminStatus);
-        const ativo = Number(btn.dataset.ativo);
-        estadoAdmin.ocupado = true;
-        btn.disabled = true;
-        try {
-          const res = await apiPost({ acao: 'alternar_status', id, ativo });
-          if (res.status === 200 && res.dados?.ok) {
-            estadoAdmin.aviso = { tipo: 'sucesso', texto: res.dados.mensagem };
-            await hooks.recarregarCatalogo();
-            await recarregar();
-          } else {
-            estadoAdmin.aviso = { tipo: 'erro', texto: res.dados?.mensagem || 'Não foi possível alterar o status.' };
-            await recarregar();
-          }
-        } finally {
-          estadoAdmin.ocupado = false;
+    const executarAlternarStatus = async (id, ativo) => {
+      if (estadoAdmin.ocupado) return;
+      estadoAdmin.ocupado = true;
+      try {
+        const res = await apiPost({ acao: 'alternar_status', id, ativo });
+        if (res.status === 200 && res.dados?.ok) {
+          estadoAdmin.aviso = { tipo: 'sucesso', texto: res.dados.mensagem };
+          await hooks.recarregarCatalogo();
+          await recarregar();
+        } else if (res.status === 403 && res.dados?.reautenticacao_necessaria) {
+          estadoAdmin.reauthPendente = {
+            mensagem: res.dados.mensagem || 'Confirme sua senha de administrador para desativar este produto.',
+            retomar: () => executarAlternarStatus(id, ativo)
+          };
+          container.innerHTML = renderLayout();
+          vincularEventos(container, hooks);
+        } else {
+          estadoAdmin.aviso = { tipo: 'erro', texto: res.dados?.mensagem || 'Não foi possível alterar o status.' };
+          await recarregar();
         }
+      } finally {
+        estadoAdmin.ocupado = false;
+      }
+    };
+
+    container.querySelectorAll('[data-admin-status]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        executarAlternarStatus(Number(btn.dataset.adminStatus), Number(btn.dataset.ativo));
       });
     });
 
@@ -1035,5 +1144,5 @@
     }
   }
 
-  root.NexoAdmin = { montar, parseCentavos };
+  root.NexoAdmin = { montar, parseCentavos, limparEstado };
 })(typeof window !== 'undefined' ? window : globalThis);
