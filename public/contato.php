@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/../banco/conexao.php';
+require_once __DIR__ . '/../src/servicos/ContatoServico.php';
+
 header('Content-Type: application/json; charset=utf-8');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -8,68 +11,6 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     echo json_encode(['ok' => false, 'mensagem' => 'Método não permitido.'], JSON_UNESCAPED_UNICODE);
     exit;
-}
-
-function comprimento(string $texto): int
-{
-    return function_exists('mb_strlen') ? mb_strlen($texto, 'UTF-8') : strlen($texto);
-}
-
-function utf8_valido(string $texto): bool
-{
-    return function_exists('mb_check_encoding') ? mb_check_encoding($texto, 'UTF-8') : preg_match('//u', $texto) === 1;
-}
-
-function contem_controle(string $texto, bool $permitirQuebra = false): bool
-{
-    $padrao = $permitirQuebra ? '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/' : '/[\x00-\x1F\x7F]/';
-    return preg_match($padrao, $texto) === 1;
-}
-
-function validar_contato(array $entrada): array
-{
-    $limites = [
-        'nome' => [2, 80],
-        'email' => [5, 120],
-        'assunto' => [3, 100],
-        'mensagem' => [10, 1000],
-    ];
-    $dados = [];
-    $erros = [];
-
-    foreach ($limites as $campo => [$min, $max]) {
-        $bruto = $entrada[$campo] ?? '';
-        if (!is_string($bruto) || !utf8_valido($bruto)) {
-            $erros[$campo] = 'Entrada inválida.';
-            continue;
-        }
-        $valor = trim($bruto);
-        $dados[$campo] = $valor;
-        $tam = comprimento($valor);
-
-        if ($tam === 0) {
-            $erros[$campo] = 'Este campo é obrigatório.';
-            continue;
-        }
-        if (contem_controle($valor, $campo === 'mensagem')) {
-            $erros[$campo] = 'O texto contém caracteres não permitidos.';
-            continue;
-        }
-        if ($tam < $min) {
-            $erros[$campo] = "Informe pelo menos $min caracteres.";
-            continue;
-        }
-        if ($tam > $max) {
-            $erros[$campo] = "Use no máximo $max caracteres.";
-            continue;
-        }
-    }
-
-    if (!isset($erros['email']) && filter_var($dados['email'], FILTER_VALIDATE_EMAIL) === false) {
-        $erros['email'] = 'Informe um endereço de e-mail válido.';
-    }
-
-    return [$dados, $erros];
 }
 
 $tipo = $_SERVER['CONTENT_TYPE'] ?? '';
@@ -93,22 +34,34 @@ if (stripos($tipo, 'application/json') !== false) {
     $entrada = $_POST;
 }
 
-[$dados, $erros] = validar_contato($entrada);
-
-if ($erros !== []) {
-    http_response_code(422);
-    echo json_encode([
-        'ok' => false,
-        'mensagem' => 'Revise os campos destacados antes de tentar novamente.',
-        'erros' => $erros,
-    ], JSON_UNESCAPED_UNICODE);
-    exit;
+$ipCliente = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? ($_SERVER['REMOTE_ADDR'] ?? '');
+if (str_contains($ipCliente, ',')) {
+    $ipCliente = trim(explode(',', $ipCliente)[0]);
 }
 
-// Ponto de integração futura com banco de dados ou serviço de e-mail.
-http_response_code(503);
-echo json_encode([
-    'ok' => false,
-    'indisponivel' => true,
-    'mensagem' => 'Os dados foram validados, mas o envio real de mensagens ainda está indisponível nesta etapa porque nenhum serviço de entrega foi configurado.',
-], JSON_UNESCAPED_UNICODE);
+try {
+    [, $erros] = ContatoServico::validar($entrada);
+    if ($erros !== []) {
+        http_response_code(422);
+        echo json_encode([
+            'ok' => false,
+            'mensagem' => 'Revise os campos destacados antes de tentar novamente.',
+            'erros' => $erros,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    $repositorio = banco_configurado() ? new ContatoRepositorio(conectar()) : null;
+    $servico = new ContatoServico($repositorio);
+    $resultado = $servico->processar($entrada, $ipCliente);
+    http_response_code($resultado['status']);
+    echo json_encode($resultado['corpo'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+} catch (Throwable $erro) {
+    error_log('Falha ao registrar mensagem de contato: ' . $erro->getCode());
+    http_response_code(503);
+    echo json_encode([
+        'ok' => false,
+        'indisponivel' => true,
+        'mensagem' => 'O registro de mensagens está temporariamente indisponível. Tente novamente mais tarde.',
+    ], JSON_UNESCAPED_UNICODE);
+}

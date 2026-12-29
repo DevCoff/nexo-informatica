@@ -34,7 +34,7 @@
     return `<section class="painel institucional">
       <small>Atendimento</small>
       <h1>Fale conosco</h1>
-      <p class="lead">Use o formulário abaixo para enviar uma mensagem à equipe fictícia da Nexo Informática (Rio Grande do Sul). Nesta etapa, o formulário realiza validação completa no navegador e no servidor, sem serviço externo de entrega configurado.</p>
+      <p class="lead">Use o formulário abaixo para enviar uma mensagem para o atendimento acadêmico da Nexo Informática (Rio Grande do Sul). Os dados informados serão usados exclusivamente para demonstração e atendimento acadêmico — utilize dados fictícios durante os testes.</p>
 
       <form id="form-contato" class="form-contato" novalidate>
         <div class="campo">
@@ -159,10 +159,21 @@
         let dados = null;
         try { dados = await res.json(); } catch {}
 
-        if (res.status === 422 && dados?.erros) {
+        if (res.status === 201 && dados?.ok === true) {
+          for (const campo of Object.keys(limites)) {
+            rascunho[campo] = '';
+            const el = form.querySelector(`[name="${campo}"]`);
+            if (el) el.value = '';
+          }
+          if (contador) contador.textContent = `0/${limites.mensagem.max}`;
+          mostrarErros(form, {});
+          mostrarStatus(form, 'sucesso', dados.mensagem || `Mensagem registrada com sucesso. Protocolo: ${dados.protocolo || ''}.`);
+        } else if (res.status === 422 && dados?.erros) {
           const foco = mostrarErros(form, dados.erros);
           mostrarStatus(form, 'erro', dados.mensagem || 'Revise os campos destacados.');
           foco?.focus?.();
+        } else if (res.status === 409 || res.status === 429) {
+          mostrarStatus(form, 'aviso', dados?.mensagem || 'Aguarde antes de enviar novamente.');
         } else if (res.status === 503 && dados?.indisponivel) {
           mostrarStatus(form, 'aviso', dados.mensagem);
         } else {

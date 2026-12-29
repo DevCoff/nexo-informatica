@@ -1,4 +1,6 @@
-.env*
+.env
+.env.*
+*.pem
 *.log
 .vscode/
 .idea/
@@ -6,3 +8,5 @@ __pycache__/
 .venv/
 dist/
 .git/
+testes/
+ferramentas/

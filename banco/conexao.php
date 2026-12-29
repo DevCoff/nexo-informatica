@@ -1,20 +1,66 @@
 <?php
 declare(strict_types=1);
 
-function conectar(): PDO
+function flag_env(string $nome, bool $padrao = false): bool
+{
+    $valor = getenv($nome);
+    if ($valor === false || $valor === '') {
+        return $padrao;
+    }
+    return in_array(strtolower(trim($valor)), ['1', 'true', 'yes', 'on'], true);
+}
+
+function banco_configurado(): bool
 {
     $host = getenv('DB_HOST');
     $usuario = getenv('DB_USER');
     $senha = getenv('DB_PASSWORD');
-    $porta = (int) (getenv('DB_PORT') ?: 3306);
-    $banco = getenv('DB_NAME') ?: 'nexo';
-    if ($host === false || $host === '' || $usuario === false || $usuario === '' || $senha === false) {
+    return $host !== false && trim($host) !== ''
+        && $usuario !== false && trim($usuario) !== ''
+        && $senha !== false;
+}
+
+function conectar(): PDO
+{
+    if (!banco_configurado()) {
         throw new RuntimeException('Configure as variáveis do MySQL.');
     }
-    return new PDO("mysql:host=$host;port=$porta;dbname=$banco;charset=utf8mb4",
-        $usuario, $senha, [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_EMULATE_PREPARES => false,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        ]);
+
+    $host = trim((string) getenv('DB_HOST'));
+    $usuario = trim((string) getenv('DB_USER'));
+    $senha = (string) getenv('DB_PASSWORD');
+    $porta = (int) (getenv('DB_PORT') ?: 3306);
+    $banco = trim((string) (getenv('DB_NAME') ?: 'nexo'));
+
+    $opcoes = [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_EMULATE_PREPARES => false,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_TIMEOUT => 5,
+    ];
+
+    if (flag_env('DB_SSL', false)) {
+        $ca = trim((string) (getenv('DB_SSL_CA') ?: ''));
+        if ($ca === '') {
+            foreach (['/etc/ssl/certs/ca-certificates.crt', 'C:\\xampp\\apache\\bin\\curl-ca-bundle.crt'] as $candidato) {
+                if (is_file($candidato)) {
+                    $ca = $candidato;
+                    break;
+                }
+            }
+        }
+        if ($ca !== '' && defined('PDO::MYSQL_ATTR_SSL_CA')) {
+            $opcoes[PDO::MYSQL_ATTR_SSL_CA] = $ca;
+        }
+        if (defined('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT')) {
+            $opcoes[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = flag_env('DB_SSL_VERIFY', true);
+        }
+    }
+
+    return new PDO(
+        "mysql:host=$host;port=$porta;dbname=$banco;charset=utf8mb4",
+        $usuario,
+        $senha,
+        $opcoes
+    );
 }

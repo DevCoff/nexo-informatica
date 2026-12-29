@@ -1,0 +1,67 @@
+# Banco de dados — Nexo Informática
+
+Estrutura relacional em MySQL/MariaDB (`InnoDB`, `utf8mb4`) para catálogo, atendimento e base preparada para autenticação e pedidos nas próximas etapas.
+
+## Arquivos
+
+- `schema.sql`: definição completa das 8 tabelas (`categorias`, `produtos`, `usuarios`, `enderecos`, `pedidos`, `itens_pedido`, `favoritos`, `contatos`).
+- `migrations/001_estrutura_inicial.sql`: migração inicial versionada.
+- `conexao.php`: conexão PDO com `prepared statements` nativos e suporte opcional a TLS.
+- `importar.php`: aplica o schema e importa de forma idempotente as 4 categorias e os 50 produtos de `public/produtos.json`, preservando alterações já existentes.
+
+## Variáveis de ambiente
+
+Use `.env.example` na raiz como referência (nunca versione credenciais reais):
+
+```ini
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_NAME=nexo
+DB_USER=nexo_app
+DB_PASSWORD=
+DB_SSL=false
+DB_SSL_CA=/etc/ssl/certs/ca-certificates.crt
+DB_SSL_VERIFY=true
+```
+
+Para provedores em nuvem que exigem TLS (como TiDB Cloud Starter), defina `DB_SSL=true`, `DB_SSL_VERIFY=true` e `DB_SSL_CA=/etc/ssl/certs/ca-certificates.crt` (bundle CA já presente na imagem Docker `php:8.3-apache`).
+
+## Princípio do menor privilégio
+
+Recomenda-se separar as credenciais usadas para migração das credenciais usadas em execução pela aplicação:
+
+- **Conta de migração (`banco/importar.php`):** `CREATE`, `ALTER`, `INDEX`, `SELECT`, `INSERT` no banco `nexo`.
+- **Conta da aplicação em execução (etapa atual):** `SELECT` em `categorias` e `produtos`; `SELECT, INSERT` em `contatos`.
+
+## Importação e teste local
+
+```sh
+php banco/importar.php
+APP_ENV=test DB_NAME=nexo_test php testes/banco.php
+```
+
+`testes/banco.php` bloqueia a execução fora de `APP_ENV=test` e `DB_NAME=nexo_test`, limpa os dados sintéticos automaticamente e pode ser reexecutado sem conflitos.
+
+A reexecução de `php banco/importar.php` usa `INSERT IGNORE`: não cria duplicidades nem sobrescreve preços ou estoques editados manualmente.
+
+## Backup e restauração
+
+### Exportar backup (local)
+
+```sh
+mysqldump -h 127.0.0.1 -P 3306 -u USUARIO -p --single-transaction --routines=false nexo > backup-nexo.sql
+```
+
+### Exportar backup com TLS (nuvem, ex.: TiDB Cloud)
+
+```sh
+mysqldump -h HOST -P 4000 -u USUARIO -p --ssl --no-autocommit --single-transaction nexo > backup-nexo.sql
+```
+
+### Restaurar backup
+
+```sh
+mysql -h HOST -P PORTA -u USUARIO -p nexo < backup-nexo.sql
+```
+
+Guarde arquivos `.sql` de backup fora do repositório Git e fora da pasta `public/`.
