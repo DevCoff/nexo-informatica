@@ -12,6 +12,8 @@ const caminhos = {
   fechar:'M5 5L19 19M19 5L5 19',
   pedidos:'M3 7L12 2L21 7V17L12 22L3 17ZM3 7L12 12L21 7M12 12V22M7.5 4.5L16.5 9.5',
   sobre:'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 11V17M12 7V7.3',
+  faq:'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M9.5 9.2A2.6 2.6 0 0 1 14.6 10C14.6 11.7 12 12.1 12 14M12 17.3V17.6',
+  contato:'M4 5H20A2 2 0 0 1 22 7V17A2 2 0 0 1 20 19H4A2 2 0 0 1 2 17V7A2 2 0 0 1 4 5ZM2 7L12 13L22 7',
   inicio:'M3 11L12 3L21 11V21H15V14H9V21H3Z',
   catalogo:'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
   buscar:'M18 10A8 8 0 1 1 2 10A8 8 0 1 1 18 10M16 16L22 22',
@@ -45,7 +47,10 @@ function avisar(msg) {
   timer = setTimeout(() => $('#aviso').textContent='',2000);
 }
 function salvar() {
-  $('#itens').textContent = lista().reduce((s,p) => s + estado.sacola[p.id],0);
+  const totalItens = lista().reduce((s,p) => s + estado.sacola[p.id], 0);
+  $('#itens').textContent = totalItens;
+  const menuItens = $('#menu-itens');
+  if (menuItens) menuItens.textContent = totalItens;
   try { localStorage.setItem('nexo-v1',JSON.stringify(estado)); }
   catch { avisar('Os dados ficarão apenas nesta aba.'); }
 }
