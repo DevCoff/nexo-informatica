@@ -466,6 +466,7 @@
       container.querySelectorAll('input[name="checkout_endereco"]').forEach(r => {
         r.addEventListener('change', () => {
           enderecoSelecionado = Number(r.value);
+          chaveIdempotencia = gerarChaveIdempotencia();
           desenhar();
         });
       });
@@ -473,6 +474,7 @@
       container.querySelectorAll('input[name="metodo_pagamento"]').forEach(r => {
         r.addEventListener('change', () => {
           metodo = r.value;
+          chaveIdempotencia = gerarChaveIdempotencia();
           desenhar();
         });
       });
@@ -480,6 +482,7 @@
       container.querySelectorAll('input[name="resultado_simulacao"]').forEach(r => {
         r.addEventListener('change', () => {
           resultadoSimulacao = r.value;
+          chaveIdempotencia = gerarChaveIdempotencia();
           desenhar();
         });
       });

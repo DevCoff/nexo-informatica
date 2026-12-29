@@ -71,7 +71,8 @@ function aplicar_migracoes(PDO $db): void
         'metodo_pagamento' => "ALTER TABLE pedidos ADD COLUMN metodo_pagamento ENUM('pix', 'cartao') NOT NULL DEFAULT 'pix' AFTER total_centavos",
         'pagamento_status' => "ALTER TABLE pedidos ADD COLUMN pagamento_status ENUM('aprovado', 'recusado') NOT NULL DEFAULT 'aprovado' AFTER metodo_pagamento",
         'chave_idempotencia' => 'ALTER TABLE pedidos ADD COLUMN chave_idempotencia VARCHAR(64) DEFAULT NULL AFTER pagamento_status',
-        'estoque_baixado' => 'ALTER TABLE pedidos ADD COLUMN estoque_baixado TINYINT(1) NOT NULL DEFAULT 0 AFTER chave_idempotencia',
+        'payload_hash' => 'ALTER TABLE pedidos ADD COLUMN payload_hash CHAR(64) DEFAULT NULL AFTER chave_idempotencia',
+        'estoque_baixado' => 'ALTER TABLE pedidos ADD COLUMN estoque_baixado TINYINT(1) NOT NULL DEFAULT 0 AFTER payload_hash',
         'estoque_restituido' => 'ALTER TABLE pedidos ADD COLUMN estoque_restituido TINYINT(1) NOT NULL DEFAULT 0 AFTER estoque_baixado',
         'endereco_resumo' => 'ALTER TABLE pedidos ADD COLUMN endereco_resumo VARCHAR(255) DEFAULT NULL AFTER estoque_restituido',
     ];

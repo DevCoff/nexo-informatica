@@ -12,19 +12,25 @@ final class PedidoRepositorio
         return $this->db;
     }
 
-    public function buscarPorIdempotencia(int $usuarioId, string $chave): ?array
+    public function buscarPorIdempotencia(int $usuarioId, string $chave, bool $bloquear = false): ?array
     {
+        $sufixo = $bloquear ? ' FOR UPDATE' : '';
         $stmt = $this->db->prepare(
-            'SELECT id, codigo, usuario_id, endereco_id, status, total_centavos,
-                    metodo_pagamento, pagamento_status, estoque_baixado, estoque_restituido,
+            "SELECT id, codigo, usuario_id, endereco_id, status, total_centavos,
+                    metodo_pagamento, pagamento_status, payload_hash, estoque_baixado, estoque_restituido,
                     endereco_resumo, criado_em, atualizado_em
              FROM pedidos
              WHERE usuario_id = :uid AND chave_idempotencia = :chave
-             LIMIT 1'
+             LIMIT 1$sufixo"
         );
         $stmt->execute([':uid' => $usuarioId, ':chave' => $chave]);
         $p = $stmt->fetch();
-        return $p !== false ? $this->hidratarPedido($p) : null;
+        if ($p === false) {
+            return null;
+        }
+        $pedido = $this->hidratarPedido($p);
+        $pedido['_payload_hash'] = $p['payload_hash'] !== null ? (string) $p['payload_hash'] : '';
+        return $pedido;
     }
 
     public function buscarDoUsuario(int $usuarioId, int $pedidoId): ?array
@@ -119,11 +125,11 @@ final class PedidoRepositorio
         $stmt = $this->db->prepare(
             'INSERT INTO pedidos (
                 codigo, usuario_id, endereco_id, status, total_centavos,
-                metodo_pagamento, pagamento_status, chave_idempotencia,
+                metodo_pagamento, pagamento_status, chave_idempotencia, payload_hash,
                 estoque_baixado, estoque_restituido, endereco_resumo
              ) VALUES (
                 :codigo, :usuario_id, :endereco_id, :status, :total_centavos,
-                :metodo_pagamento, :pagamento_status, :chave_idempotencia,
+                :metodo_pagamento, :pagamento_status, :chave_idempotencia, :payload_hash,
                 :estoque_baixado, :estoque_restituido, :endereco_resumo
              )'
         );
@@ -136,6 +142,7 @@ final class PedidoRepositorio
             ':metodo_pagamento' => $dados['metodo_pagamento'],
             ':pagamento_status' => $dados['pagamento_status'],
             ':chave_idempotencia' => $dados['chave_idempotencia'],
+            ':payload_hash' => $dados['payload_hash'],
             ':estoque_baixado' => $dados['estoque_baixado'],
             ':estoque_restituido' => 0,
             ':endereco_resumo' => $dados['endereco_resumo'],

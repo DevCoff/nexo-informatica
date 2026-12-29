@@ -61,17 +61,13 @@ final class PedidoServico
             $erros['resultado_simulacao'] = 'Resultado da simulação inválido.';
         }
 
-        $chaveIdempotencia = null;
-        if (isset($entrada['chave_idempotencia']) && is_string($entrada['chave_idempotencia'])) {
-            $chaveLimpa = trim($entrada['chave_idempotencia']);
-            if ($chaveLimpa !== '') {
-                if (preg_match('/^[A-Za-z0-9_-]{8,64}$/', $chaveLimpa) !== 1) {
-                    $erros['chave_idempotencia'] = 'Identificador de envio inválido.';
-                } else {
-                    $chaveIdempotencia = $chaveLimpa;
-                }
-            }
+        $chaveLimpa = is_string($entrada['chave_idempotencia'] ?? null)
+            ? trim($entrada['chave_idempotencia'])
+            : '';
+        if ($chaveLimpa === '' || preg_match('/^[A-Za-z0-9_-]{8,64}$/', $chaveLimpa) !== 1) {
+            $erros['chave_idempotencia'] = 'Identificador de idempotência obrigatório (8 a 64 caracteres alfanuméricos, hífen ou sublinhado).';
         }
+        $chaveIdempotencia = $chaveLimpa;
 
         $itensNormalizados = $this->normalizarItens($entrada['itens'] ?? null);
         if ($itensNormalizados === null || $itensNormalizados === []) {
@@ -85,24 +81,15 @@ final class PedidoServico
             ];
         }
 
+        ksort($itensNormalizados);
+        $payloadHash = self::calcularHashPayload((int) $endereco['id'], $metodo, $resultadoSimulacao, $itensNormalizados);
+
         // Pré-checagem idempotente rápida
-        if ($chaveIdempotencia !== null) {
-            $existente = $this->pedidoRepo->buscarPorIdempotencia($usuarioId, $chaveIdempotencia);
-            if ($existente !== null) {
-                return [
-                    'status' => 200,
-                    'corpo' => [
-                        'ok' => true,
-                        'duplicado' => true,
-                        'aprovado' => $existente['pagamento_status'] === 'aprovado',
-                        'pedido' => $existente,
-                        'mensagem' => 'Pedido já registrado anteriormente.',
-                    ],
-                ];
-            }
+        $existente = $this->pedidoRepo->buscarPorIdempotencia($usuarioId, $chaveIdempotencia);
+        if ($existente !== null) {
+            return self::responderIdempotente($existente, $payloadHash);
         }
 
-        ksort($itensNormalizados);
         $idsOrdenados = array_keys($itensNormalizados);
         $aprovado = $resultadoSimulacao === 'aprovado';
         $enderecoResumo = EnderecoServico::formatarResumo($endereco);
@@ -110,24 +97,13 @@ final class PedidoServico
 
         $db->beginTransaction();
         try {
-            if ($chaveIdempotencia !== null) {
-                $existente = $this->pedidoRepo->buscarPorIdempotencia($usuarioId, $chaveIdempotencia);
-                if ($existente !== null) {
-                    $db->commit();
-                    return [
-                        'status' => 200,
-                        'corpo' => [
-                            'ok' => true,
-                            'duplicado' => true,
-                            'aprovado' => $existente['pagamento_status'] === 'aprovado',
-                            'pedido' => $existente,
-                            'mensagem' => 'Pedido já registrado anteriormente.',
-                        ],
-                    ];
-                }
-            }
-
             $produtosDb = $this->pedidoRepo->bloquearProdutos($idsOrdenados);
+
+            $existente = $this->pedidoRepo->buscarPorIdempotencia($usuarioId, $chaveIdempotencia, true);
+            if ($existente !== null) {
+                $db->commit();
+                return self::responderIdempotente($existente, $payloadHash);
+            }
 
             $totalCentavos = 0;
             $itensParaGravar = [];
@@ -190,6 +166,7 @@ final class PedidoServico
                 'metodo_pagamento' => $metodo,
                 'pagamento_status' => $resultadoSimulacao,
                 'chave_idempotencia' => $chaveIdempotencia,
+                'payload_hash' => $payloadHash,
                 'estoque_baixado' => $aprovado ? 1 : 0,
                 'endereco_resumo' => $enderecoResumo,
             ]);
@@ -213,19 +190,10 @@ final class PedidoServico
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            if ((string) $erro->getCode() === '23000' && $chaveIdempotencia !== null) {
+            if ((string) $erro->getCode() === '23000') {
                 $existente = $this->pedidoRepo->buscarPorIdempotencia($usuarioId, $chaveIdempotencia);
                 if ($existente !== null) {
-                    return [
-                        'status' => 200,
-                        'corpo' => [
-                            'ok' => true,
-                            'duplicado' => true,
-                            'aprovado' => $existente['pagamento_status'] === 'aprovado',
-                            'pedido' => $existente,
-                            'mensagem' => 'Pedido já registrado anteriormente.',
-                        ],
-                    ];
+                    return self::responderIdempotente($existente, $payloadHash);
                 }
             }
             throw $erro;
@@ -235,6 +203,42 @@ final class PedidoServico
             }
             throw $erro;
         }
+    }
+
+    private static function calcularHashPayload(int $enderecoId, string $metodo, string $resultado, array $itensOrdenados): string
+    {
+        return hash('sha256', json_encode([
+            'endereco_id' => $enderecoId,
+            'metodo_pagamento' => $metodo,
+            'resultado_simulacao' => $resultado,
+            'itens' => $itensOrdenados,
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    private static function responderIdempotente(array $existente, string $payloadHash): array
+    {
+        $hashSalvo = (string) ($existente['_payload_hash'] ?? '');
+        unset($existente['_payload_hash']);
+        if ($hashSalvo !== '' && !hash_equals($hashSalvo, $payloadHash)) {
+            return [
+                'status' => 409,
+                'corpo' => [
+                    'ok' => false,
+                    'conflito_idempotencia' => true,
+                    'mensagem' => 'Chave de idempotência já utilizada para um pedido com conteúdo diferente.',
+                ],
+            ];
+        }
+        return [
+            'status' => 200,
+            'corpo' => [
+                'ok' => true,
+                'duplicado' => true,
+                'aprovado' => $existente['pagamento_status'] === 'aprovado',
+                'pedido' => $existente,
+                'mensagem' => 'Pedido já registrado anteriormente.',
+            ],
+        ];
     }
 
     /**

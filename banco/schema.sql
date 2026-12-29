@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS pedidos (
     metodo_pagamento ENUM('pix', 'cartao') NOT NULL DEFAULT 'pix',
     pagamento_status ENUM('aprovado', 'recusado') NOT NULL DEFAULT 'aprovado',
     chave_idempotencia VARCHAR(64) DEFAULT NULL,
+    payload_hash CHAR(64) DEFAULT NULL,
     estoque_baixado TINYINT(1) NOT NULL DEFAULT 0,
     estoque_restituido TINYINT(1) NOT NULL DEFAULT 0,
     endereco_resumo VARCHAR(255) DEFAULT NULL,
