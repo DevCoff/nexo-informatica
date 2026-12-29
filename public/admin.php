@@ -47,6 +47,19 @@ try {
             $lista = $servico->listarProdutos($_GET);
             responder_admin(200, ['ok' => true] + $lista);
         }
+        if ($acao === 'clientes') {
+            $lista = $servico->listarClientes($_GET);
+            responder_admin(200, ['ok' => true] + $lista);
+        }
+        if ($acao === 'cliente_pedidos') {
+            $clienteId = (int) ($_GET['cliente_id'] ?? 0);
+            $res = $servico->listarPedidosCliente($clienteId);
+            responder_admin($res['status'], $res['corpo']);
+        }
+        if ($acao === 'contatos') {
+            $lista = $servico->listarContatos($_GET);
+            responder_admin(200, ['ok' => true] + $lista);
+        }
         responder_admin(400, ['ok' => false, 'mensagem' => 'Ação inválida.']);
     }
 
@@ -80,6 +93,10 @@ try {
     }
     if ($acao === 'alternar_status') {
         $res = $servico->alternarStatus($entrada);
+        responder_admin($res['status'], $res['corpo']);
+    }
+    if ($acao === 'atualizar_contato') {
+        $res = $servico->atualizarSituacaoContato($entrada);
         responder_admin($res['status'], $res['corpo']);
     }
 

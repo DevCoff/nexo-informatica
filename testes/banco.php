@@ -282,6 +282,38 @@ try {
     $paginado = $adminSrv->listarProdutos(['q' => 'Mouse Teste Editado', 'status' => 'inativos', 'estoque' => 'zerado', 'pagina' => 1]);
     exigir($paginado['total'] === 1 && $paginado['itens'][0]['id'] === $novoId, 'Filtro/pesquisa/paginação admin falhou');
     echo "9. Painel admin (CLI, auth 401/403/200, dashboard, CRUD e filtros) OK\n";
+
+    // 10. Painel admin — Clientes e Atendimento (Etapa 4B)
+    $clientes = $adminSrv->listarClientes(['q' => 'auth.a.novo', 'situacao' => 'ativos', 'pagina' => 1]);
+    exigir($clientes['total'] === 1 && $clientes['itens'][0]['id'] === $idA, 'Listagem/pesquisa de clientes falhou');
+    exigir(!array_key_exists('senha_hash', $clientes['itens'][0]) && !array_key_exists('papel', $clientes['itens'][0]), 'Listagem de clientes expôs campos internos');
+    $clientesInativos = $adminSrv->listarClientes(['situacao' => 'inativos', 'pagina' => 1]);
+    foreach ($clientesInativos['itens'] as $ci) {
+        exigir($ci['ativo'] === 0, 'Filtro de clientes inativos retornou ativo');
+    }
+    $pedidosCli = $adminSrv->listarPedidosCliente($idA);
+    exigir($pedidosCli['status'] === 200 && is_array($pedidosCli['corpo']['pedidos']), 'Consulta de pedidos do cliente falhou');
+    exigir($adminSrv->listarPedidosCliente($adminCriado['id'])['status'] === 404, 'Admin não deveria aparecer como cliente em listarPedidosCliente');
+
+    $contatos = $adminSrv->listarContatos(['q' => $valido['corpo']['protocolo'], 'situacao' => 'recebido', 'pagina' => 1]);
+    exigir($contatos['total'] === 1 && $contatos['itens'][0]['protocolo'] === $valido['corpo']['protocolo'], 'Pesquisa de contatos por protocolo falhou');
+    exigir(!array_key_exists('ip_hash', $contatos['itens'][0]) && !array_key_exists('hash_envio', $contatos['itens'][0]), 'Listagem de contatos expôs hashes internos');
+    $contatoId = $contatos['itens'][0]['id'];
+
+    $pendentesAntes = $adminSrv->dashboard()['metricas']['mensagens_pendentes'];
+    exigir($adminSrv->atualizarSituacaoContato(['id' => $contatoId, 'situacao' => 'invalida'])['status'] === 422, 'Situação inválida deveria retornar 422');
+    $emAtend = $adminSrv->atualizarSituacaoContato(['id' => $contatoId, 'situacao' => 'em_atendimento']);
+    exigir($emAtend['status'] === 200 && $emAtend['corpo']['contato']['situacao'] === 'em_atendimento', 'Atualização para em_atendimento falhou');
+    exigir($emAtend['corpo']['metricas']['mensagens_pendentes'] === $pendentesAntes, 'em_atendimento deveria manter pendentes');
+
+    $respCon = $adminSrv->atualizarSituacaoContato(['id' => $contatoId, 'situacao' => 'respondido']);
+    exigir($respCon['status'] === 200 && $respCon['corpo']['metricas']['mensagens_pendentes'] === $pendentesAntes - 1, 'respondido deveria reduzir mensagens pendentes no dashboard');
+
+    $arqCon = $adminSrv->atualizarSituacaoContato(['id' => $contatoId, 'situacao' => 'arquivado']);
+    exigir($arqCon['status'] === 200 && $arqCon['corpo']['contato']['situacao'] === 'arquivado', 'Arquivamento de contato falhou');
+    $filtradosArq = $adminSrv->listarContatos(['q' => $valido['corpo']['protocolo'], 'situacao' => 'arquivado']);
+    exigir($filtradosArq['total'] === 1, 'Filtro por arquivado não encontrou mensagem arquivada');
+    echo "10. Admin clientes e atendimento (pesquisa, filtros, situações e dashboard) OK\n";
 } finally {
     limpar_dados_teste($db, $ipTesteHash);
 }

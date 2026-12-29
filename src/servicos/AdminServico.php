@@ -11,6 +11,10 @@ final class AdminServico
         'note', 'pad', 'pc', 'printer', 'ram', 'router', 'ssd', 'teclado',
     ];
 
+    public const SITUACOES_CONTATO = [
+        'recebido', 'em_atendimento', 'respondido', 'arquivado',
+    ];
+
     public function __construct(
         private AdminRepositorio $adminRepo,
         private UsuarioRepositorio $usuarioRepo
@@ -88,6 +92,59 @@ final class AdminServico
         $atualizado = $this->adminRepo->alterarStatus($id, $novoAtivo);
         $rotulo = $novoAtivo === 1 ? 'ativado' : 'desativado';
         return ['status' => 200, 'corpo' => ['ok' => true, 'produto' => $atualizado, 'mensagem' => "Produto $rotulo com sucesso."]];
+    }
+
+    public function listarClientes(array $filtros): array
+    {
+        return $this->adminRepo->listarClientes($filtros);
+    }
+
+    public function listarPedidosCliente(int $clienteId): array
+    {
+        if ($clienteId <= 0) {
+            return ['status' => 404, 'corpo' => ['ok' => false, 'mensagem' => 'Cliente não encontrado.']];
+        }
+        $cliente = $this->adminRepo->buscarClienteSeguro($clienteId);
+        if ($cliente === null) {
+            return ['status' => 404, 'corpo' => ['ok' => false, 'mensagem' => 'Cliente não encontrado.']];
+        }
+        return [
+            'status' => 200,
+            'corpo' => [
+                'ok' => true,
+                'cliente' => $cliente,
+                'pedidos' => $this->adminRepo->listarPedidosCliente($clienteId),
+            ],
+        ];
+    }
+
+    public function listarContatos(array $filtros): array
+    {
+        return $this->adminRepo->listarContatos($filtros);
+    }
+
+    public function atualizarSituacaoContato(array $entrada): array
+    {
+        $id = filter_var($entrada['id'] ?? null, FILTER_VALIDATE_INT);
+        $situacao = is_string($entrada['situacao'] ?? null) ? trim($entrada['situacao']) : '';
+
+        if ($id === false || (int) $id <= 0 || $this->adminRepo->buscarContatoPorId((int) $id) === null) {
+            return ['status' => 404, 'corpo' => ['ok' => false, 'mensagem' => 'Mensagem não encontrada.']];
+        }
+        if (!in_array($situacao, self::SITUACOES_CONTATO, true)) {
+            return ['status' => 422, 'corpo' => ['ok' => false, 'mensagem' => 'Situação de atendimento inválida.']];
+        }
+
+        $atualizado = $this->adminRepo->atualizarSituacaoContato((int) $id, $situacao);
+        return [
+            'status' => 200,
+            'corpo' => [
+                'ok' => true,
+                'contato' => $atualizado,
+                'metricas' => $this->adminRepo->resumoDashboard(),
+                'mensagem' => 'Situação da mensagem atualizada com sucesso.',
+            ],
+        ];
     }
 
     private function validarProduto(array $entrada): array
