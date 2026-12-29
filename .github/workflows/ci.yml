@@ -1,0 +1,175 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validar:
+    name: PHP, Node, Docker MySQL 8.4 e E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_ENV: development
+      APP_PORT: "8080"
+      DB_NAME: nexo
+      DB_USER: nexo_app
+      # Senha ficticia com caracteres especiais para validar escape em 02-init-app-user.sh
+      DB_PASSWORD: "Nexo'App\\Ci#2026!"
+      DB_ROOT_PASSWORD: "NexoRoot#Ci2026!"
+      DB_SSL: "false"
+
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Verificar sintaxe PHP
+        run: |
+          find banco src public testes -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Construir versão portátil e rodar testes de lógica Node
+        run: |
+          node montar.mjs
+          node testes/logica.mjs
+
+      - name: Validar compose.yaml e iniciar Docker Compose com MySQL 8.4
+        run: |
+          docker compose config --quiet
+          docker compose up --build -d
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/ >/dev/null 2>&1; then
+              echo "Aplicação respondendo em http://127.0.0.1:8080/"
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8080/ >/dev/null
+
+      - name: Importar catálogo inicial e validar HTTP (50 produtos, 4 categorias, controle de acesso)
+        run: |
+          docker compose exec -T \
+            -e DB_USER=root \
+            -e DB_PASSWORD="${DB_ROOT_PASSWORD}" \
+            app php banco/importar.php
+
+          node -e "
+            (async () => {
+              const cat = await fetch('http://127.0.0.1:8080/catalogo.php');
+              if (cat.status !== 200) throw new Error('catalogo.php != 200: ' + cat.status);
+              const prods = await cat.json();
+              const cats = new Set(prods.map(p => p.categoria));
+              if (prods.length !== 50 || cats.size !== 4) {
+                throw new Error('Esperado 50 produtos e 4 categorias, obteve ' + prods.length + '/' + cats.size);
+              }
+              const conta = await (await fetch('http://127.0.0.1:8080/conta.php')).json();
+              if (!conta.banco_disponivel) throw new Error('banco_disponivel deveria ser true');
+              for (const ep of ['enderecos.php', 'pedidos.php', 'admin.php?acao=dashboard']) {
+                const r = await fetch('http://127.0.0.1:8080/' + ep);
+                if (r.status !== 401) throw new Error(ep + ' deveria retornar 401, retornou ' + r.status);
+              }
+              console.log('HTTP MySQL 8.4 OK: 50 produtos, 4 categorias, auth 401');
+            })();
+          "
+
+      - name: Executar testes de banco e concorrência no MySQL 8.4 (nexo_test)
+        run: |
+          docker compose exec -T -e MYSQL_PWD="${DB_ROOT_PASSWORD}" db \
+            mysql -u root -e "CREATE DATABASE IF NOT EXISTS nexo_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+          docker compose cp testes/. app:/var/www/testes/
+          docker compose exec -T \
+            -e APP_ENV=test \
+            -e DB_NAME=nexo_test \
+            -e DB_USER=root \
+            -e DB_PASSWORD="${DB_ROOT_PASSWORD}" \
+            app php /var/www/testes/banco.php
+          docker compose exec -T \
+            -e APP_ENV=test \
+            -e DB_NAME=nexo_test \
+            -e DB_USER=root \
+            -e DB_PASSWORD="${DB_ROOT_PASSWORD}" \
+            app php /var/www/testes/concorrencia.php
+
+      - name: Validar backup transacional, SHA-256 obrigatório e restauração em banco isolado
+        run: |
+          docker compose exec -T -e MYSQL_PWD="${DB_ROOT_PASSWORD}" db \
+            mysql -u root -e "CREATE DATABASE IF NOT EXISTS nexo_restore CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+
+          docker compose exec -T \
+            -e DB_NAME=nexo \
+            -e DB_USER=root \
+            -e DB_PASSWORD="${DB_ROOT_PASSWORD}" \
+            app sh -c '
+              set -e
+              php /var/www/banco/backup.php --modo=estrutura --saida=/tmp/nexo-estrutura.sql
+              php /var/www/banco/backup.php --modo=completo --saida=/tmp/nexo-completo.sql
+              php /var/www/banco/backup.php --verificar=/tmp/nexo-estrutura.sql
+              php /var/www/banco/backup.php --verificar=/tmp/nexo-completo.sql
+
+              # Deve rejeitar gravação em public/ (/var/www/html) e restauração sem .sha256 ou em produção
+              ! php /var/www/banco/backup.php --modo=estrutura --saida=/var/www/html/proibido.sql
+              cp /tmp/nexo-completo.sql /tmp/sem-sha.sql
+              ! APP_ENV=test DB_NAME=nexo_restore php /var/www/banco/restaurar.php --arquivo=/tmp/sem-sha.sql
+              ! APP_ENV=production DB_NAME=nexo php /var/www/banco/restaurar.php --arquivo=/tmp/nexo-completo.sql
+
+              # Restauração real em banco isolado nexo_restore
+              APP_ENV=test DB_NAME=nexo_restore php /var/www/banco/restaurar.php --arquivo=/tmp/nexo-completo.sql --limpar-antes | grep -q "\"produtos\":50"
+              rm -f /tmp/nexo-estrutura.sql* /tmp/nexo-completo.sql* /tmp/sem-sha.sql
+              echo "Backup e restauração validados com sucesso."
+            '
+
+      - name: Validar persistência dos dados após reinício dos contêineres
+        run: |
+          docker compose down
+          docker compose up -d
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/catalogo.php >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+          node -e "
+            (async () => {
+              const prods = await (await fetch('http://127.0.0.1:8080/catalogo.php')).json();
+              if (prods.length !== 50) throw new Error('Dados não persistiram após reinício: ' + prods.length);
+              console.log('Persistência após reinício OK: 50 produtos preservados.');
+            })();
+          "
+
+      - name: Executar testes E2E Playwright (Mobile 390x844 e Desktop 1366x768)
+        run: |
+          docker compose exec -T \
+            -e DB_NAME=nexo \
+            -e DB_USER=root \
+            -e DB_PASSWORD="${DB_ROOT_PASSWORD}" \
+            app php /var/www/banco/admin.php criar \
+              --nome="Admin CI" \
+              --email="admin.ci@exemplo.invalid" \
+              --senha="AdminCiNexo#2026!"
+
+          mkdir -p /tmp/pw-ci
+          npm --prefix /tmp/pw-ci install --no-save playwright
+          /tmp/pw-ci/node_modules/.bin/playwright install chromium
+          NODE_PATH=/tmp/pw-ci/node_modules \
+            BASE_URL=http://127.0.0.1:8080 \
+            ADMIN_EMAIL="admin.ci@exemplo.invalid" \
+            ADMIN_PASS="AdminCiNexo#2026!" \
+            node testes/e2e.mjs
+
+      - name: Limpar contêineres e volume temporário
+        if: always()
+        run: docker compose down -v

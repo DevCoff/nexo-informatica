@@ -1,5 +1,7 @@
 # Nexo Informática
 
+[![CI](https://github.com/DevCoff/nexo-informatica/actions/workflows/ci.yml/badge.svg)](https://github.com/DevCoff/nexo-informatica/actions/workflows/ci.yml)
+
 Uma loja de informática que estou desenvolvendo para o Projeto Prático IV do curso Técnico em Informática para Internet.
 
 Versão publicada: [nexo-informatica-4lj7.onrender.com](https://nexo-informatica-4lj7.onrender.com)
@@ -73,13 +75,7 @@ node montar.mjs
 node testes/logica.mjs
 ```
 
-Para testar a navegação e a responsividade nas seis resoluções de referência (`320×568`, `390×844`, `412×915`, `768×1024`, `1366×768` e `1920×1080`), use um ambiente Python com Playwright:
-
-```sh
-python -m pip install playwright
-python -m playwright install chromium
-python testes/loja.py
-```
+A validação de interface em navegador (fluxos completos mobile `390×844` e desktop `1366×768`) pode ser executada com Playwright em Node contra uma instância local (`BASE_URL=http://127.0.0.1:8080 node testes/e2e.mjs`). Nos pull requests e pushes na `main`, o workflow `.github/workflows/ci.yml` executa automaticamente a verificação PHP, os testes Node/portátil, o Docker Compose com MySQL 8.4, os testes de banco/concorrência, backup/restauração, persistência após reinício dos contêineres e os fluxos Playwright.
 
 ## Próximos passos
 
