@@ -7,12 +7,10 @@
     mensagem: { min: 10, max: 1000 }
   };
   const rascunho = { nome: '', email: '', assunto: '', mensagem: '' };
-  const emailValido = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const emailValido = root.NexoFormulario.EMAIL_REGEX;
+  const { escapar } = root.NexoFormato;
+  const { aplicarErros, definirStatus } = root.NexoFormulario;
   let enviando = false;
-
-  function escapar(s) {
-    return String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-  }
 
   function validarCampos(dados) {
     const erros = {};
@@ -74,30 +72,16 @@
     </section>`;
   }
 
+  const mapaErros = Object.fromEntries(
+    Object.keys(limites).map(campo => [campo, { input: `[name="${campo}"]`, erro: `#erro-${campo}` }])
+  );
+
   function mostrarErros(form, erros) {
-    let primeiroInvalido = null;
-    for (const campo of Object.keys(limites)) {
-      const input = form.querySelector(`[name="${campo}"]`);
-      const saida = form.querySelector(`#erro-${campo}`);
-      const msg = erros[campo] || '';
-      if (saida) saida.textContent = msg;
-      if (input) {
-        if (msg) {
-          input.setAttribute('aria-invalid', 'true');
-          if (!primeiroInvalido) primeiroInvalido = input;
-        } else {
-          input.removeAttribute('aria-invalid');
-        }
-      }
-    }
-    return primeiroInvalido;
+    return aplicarErros(form, mapaErros, erros);
   }
 
   function mostrarStatus(form, tipo, texto) {
-    const box = form.querySelector('#contato-status');
-    if (!box) return;
-    box.className = 'status-contato' + (tipo ? ` status-${tipo}` : '');
-    box.textContent = texto;
+    definirStatus(form.querySelector('#contato-status'), tipo, texto);
   }
 
   function vincular(container) {
@@ -151,15 +135,9 @@
       mostrarStatus(form, '', '');
 
       try {
-        const res = await fetch('contato.php', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(rascunho)
-        });
-        let dados = null;
-        try { dados = await res.json(); } catch {}
+        const { status, dados } = await root.NexoHttp.enviarJson('contato.php', rascunho);
 
-        if (res.status === 201 && dados?.ok === true) {
+        if (status === 201 && dados?.ok === true) {
           for (const campo of Object.keys(limites)) {
             rascunho[campo] = '';
             const el = form.querySelector(`[name="${campo}"]`);
@@ -168,13 +146,13 @@
           if (contador) contador.textContent = `0/${limites.mensagem.max}`;
           mostrarErros(form, {});
           mostrarStatus(form, 'sucesso', dados.mensagem || `Mensagem registrada com sucesso. Protocolo: ${dados.protocolo || ''}.`);
-        } else if (res.status === 422 && dados?.erros) {
+        } else if (status === 422 && dados?.erros) {
           const foco = mostrarErros(form, dados.erros);
           mostrarStatus(form, 'erro', dados.mensagem || 'Revise os campos destacados.');
           foco?.focus?.();
-        } else if (res.status === 409 || res.status === 429) {
+        } else if (status === 409 || status === 429) {
           mostrarStatus(form, 'aviso', dados?.mensagem || 'Aguarde antes de enviar novamente.');
-        } else if (res.status === 503 && dados?.indisponivel) {
+        } else if (status === 503 && dados?.indisponivel) {
           mostrarStatus(form, 'aviso', dados.mensagem);
         } else {
           mostrarStatus(form, 'erro', dados?.mensagem || 'Não foi possível processar o contato agora. O serviço de envio real ainda está indisponível.');
