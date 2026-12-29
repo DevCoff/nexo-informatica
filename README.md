@@ -4,7 +4,9 @@ Uma loja de informática que estou desenvolvendo para o Projeto Prático IV do c
 
 Versão publicada: [nexo-informatica-4lj7.onrender.com](https://nexo-informatica-4lj7.onrender.com)
 
-Comecei pelo caminho de quem compra pelo celular. Dá para buscar um produto, abrir a ficha, guardar nos favoritos e revisar o carrinho antes de confirmar uma compra de teste. Para experimentar, busque por `mecanico` sem acento e adicione dois teclados T68. O total deve ser R$ 499,80.
+Comecei pelo caminho de quem compra pelo celular. Dá para buscar um produto, abrir a ficha com especificações disponíveis e seletor de quantidade, guardar nos favoritos e revisar o carrinho antes de confirmar uma compra de teste. Para experimentar, busque por `mecanico` sem acento e adicione dois teclados T68. O total deve ser R$ 499,80.
+
+A loja também inclui páginas institucionais (Sobre nós, Perguntas frequentes com `details`/`summary` e Fale conosco). O formulário de contato realiza validação no navegador (`public/js/contato.js`) e no servidor (`public/contato.php`), mas ainda não possui serviço de e-mail ou banco configurado para entrega real de mensagens.
 
 Os 50 produtos são fictícios. A loja não cobra, não envia mercadorias e não pede dados de cartão. O carrinho, os favoritos e os pedidos de teste ficam no navegador. Se você trocar de aparelho ou limpar os dados do site, não verá esse histórico.
 
@@ -70,4 +72,4 @@ Os 50 itens usam 16 ilustrações vetoriais feitas para esta loja. Produtos da m
 
 Para recriar os desenhos, rode `python ferramentas/ilustracoes.py` na raiz. Isso sobrescreve os 16 SVGs. Se quiser mudar uma ilustração, edite o gerador primeiro. Para adicionar fotos externas, registre autoria, origem, licença e atribuição antes de incluí-las e guarde a autorização de uso quando aplicável.
 
-O menu lateral reúne as categorias, os favoritos e o histórico. No celular, os atalhos principais ficam na barra inferior. As transições acompanham a preferência de movimento reduzido do sistema.
+O menu lateral é dividido em Navegação, Categorias e Institucional, com rolagem independente em telas menores. No celular, os atalhos principais ficam na barra inferior. Os novos ícones de FAQ, contato e seta do acordeão também são caminhos SVG próprios (definidos em `public/loja.js` e `public/js/institucional.js`), e o favicon usa o símbolo geométrico da Nexo em SVG inline. As transições acompanham a preferência de movimento reduzido do sistema.

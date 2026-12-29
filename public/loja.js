@@ -12,6 +12,8 @@ const caminhos = {
   fechar:'M5 5L19 19M19 5L5 19',
   pedidos:'M3 7L12 2L21 7V17L12 22L3 17ZM3 7L12 12L21 7M12 12V22M7.5 4.5L16.5 9.5',
   sobre:'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 11V17M12 7V7.3',
+  faq:'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M9.5 9.2A2.6 2.6 0 0 1 14.6 10C14.6 11.7 12 12.1 12 14M12 17.3V17.6',
+  contato:'M4 5H20A2 2 0 0 1 22 7V17A2 2 0 0 1 20 19H4A2 2 0 0 1 2 17V7A2 2 0 0 1 4 5ZM2 7L12 13L22 7',
   inicio:'M3 11L12 3L21 11V21H15V14H9V21H3Z',
   catalogo:'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
   buscar:'M18 10A8 8 0 1 1 2 10A8 8 0 1 1 18 10M16 16L22 22',
@@ -26,7 +28,7 @@ function icone(nome) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${caminhos[nome]}"/></svg>`;
 }
 document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin',icone(el.dataset.icon)));
-let produtos = [], categorias = [], categoria = '', ordem = '', timer, focoModal = null;
+let produtos = [], categorias = [], categoria = '', ordem = '', timer, focoModal = null, produtoModal = null, qtdModal = 1;
 const estado = {sacola:{}, favoritos:[], pedidos:[]};
 try {
   const salvo = JSON.parse(localStorage.getItem('nexo-v1'));
@@ -45,7 +47,10 @@ function avisar(msg) {
   timer = setTimeout(() => $('#aviso').textContent='',2000);
 }
 function salvar() {
-  $('#itens').textContent = lista().reduce((s,p) => s + estado.sacola[p.id],0);
+  const totalItens = lista().reduce((s,p) => s + estado.sacola[p.id], 0);
+  $('#itens').textContent = totalItens;
+  const menuItens = $('#menu-itens');
+  if (menuItens) menuItens.textContent = totalItens;
   try { localStorage.setItem('nexo-v1',JSON.stringify(estado)); }
   catch { avisar('Os dados ficarão apenas nesta aba.'); }
 }
@@ -120,7 +125,18 @@ function render() {
       tela.innerHTML='<h1 class="titulo">Favoritos</h1>'+grade(produtos.filter(p=>estado.favoritos.includes(p.id)));
       if (!tela.querySelector('.card')) painel('Favoritos','<p>Toque no coração de um produto para salvá-lo aqui.</p>');
       return;
-    case 'sobre': return painel('Sobre a Nexo','<p>A Nexo é uma loja fictícia de informática do Rio Grande do Sul. O catálogo e os preços fazem parte do Projeto Prático IV de Steylon Tiago Silva.</p>');
+    case 'sobre':
+      tela.innerHTML = window.NexoInstitucional ? window.NexoInstitucional.sobre() : '';
+      return;
+    case 'faq':
+      tela.innerHTML = window.NexoInstitucional ? window.NexoInstitucional.faq() : '';
+      return;
+    case 'contato':
+      if (window.NexoContato) {
+        tela.innerHTML = window.NexoContato.render();
+        window.NexoContato.vincular(tela);
+      }
+      return;
     default: inicio();
   }
 }
@@ -134,7 +150,49 @@ function alterar(id,delta) {
   else delete estado.sacola[id];
   salvar();
   if (rota()==='carrinho') carrinho();
+  else if (delta > 1) avisar(delta + ' unidades adicionadas ao carrinho');
   else avisar('Produto adicionado ao carrinho');
+}
+function abrirDetalhe(p) {
+  produtoModal = p;
+  const noCarrinho = estado.sacola[p.id] || 0;
+  const restante = Math.max(0, p.estoque - noCarrinho);
+  qtdModal = restante > 0 ? 1 : 0;
+  const specs = p.descricao.split(/,\s+/).map(s => s.trim()).filter(Boolean);
+  const estoqueTexto = restante === 0
+    ? `${p.estoque} unidades em estoque · limite atingido no carrinho`
+    : noCarrinho > 0
+      ? `${p.estoque} unidades em estoque (${noCarrinho} no carrinho)`
+      : `${p.estoque} unidades em estoque`;
+  const favoritado = estado.favoritos.includes(p.id);
+  modal.innerHTML = `<button type="button" class="fechar" autofocus aria-label="Fechar" data-fechar>✕</button>
+    <div class="detalhe-midia">${foto(p)}</div>
+    <small>${texto(p.categoria)}</small>
+    <h2>${texto(p.nome)}</h2>
+    <strong class="preco">${dinheiro(p.centavos)}</strong>
+    <p class="detalhe-desc">${texto(p.descricao)}</p>
+    <div class="detalhe-specs">
+      <h3>Especificações disponíveis</h3>
+      <ul>
+        <li>Código: NEXO-${String(p.id).padStart(3, '0')}</li>
+        <li>Categoria: ${texto(p.categoria)}</li>
+        ${specs.map(s => `<li>${texto(s)}</li>`).join('')}
+      </ul>
+    </div>
+    <p class="detalhe-estoque" id="modal-estoque" aria-live="polite">${estoqueTexto}</p>
+    <div class="detalhe-compra">
+      <span>Quantidade</span>
+      <div class="qtd" role="group" aria-label="Selecionar quantidade">
+        <button type="button" aria-label="Diminuir quantidade" data-modal-qtd="-1" ${restante === 0 ? 'disabled' : ''}>−</button>
+        <span id="modal-qtd" aria-live="polite">${qtdModal}</span>
+        <button type="button" aria-label="Aumentar quantidade" data-modal-qtd="1" ${restante === 0 ? 'disabled' : ''}>+</button>
+      </div>
+    </div>
+    <div class="detalhe-acoes">
+      <button type="button" class="principal" data-add="${p.id}" data-origem="modal" ${restante === 0 ? 'disabled' : ''}>${restante === 0 ? 'Limite em estoque atingido' : 'Adicionar ao carrinho'}</button>
+      <button type="button" class="fav fav-modal" data-fav="${p.id}" aria-label="Favoritar ${texto(p.nome)}" aria-pressed="${favoritado}">${icone('salvos')}</button>
+    </div>`;
+  modal.showModal();
 }
 function clicouFora(dialogo, e) {
   if (e.target !== dialogo || (!e.clientX && !e.clientY)) return false;
@@ -165,6 +223,7 @@ modal.onclick = e => {
 modal.onclose = () => {
   if (focoModal?.isConnected) focoModal.focus?.();
   focoModal = null;
+  produtoModal = null;
 };
 
 function escolherCategoria(nome) {
@@ -182,17 +241,43 @@ document.addEventListener('click', e=>{
     const p = produtos.find(p=>p.id===Number(d.ver));
     if (!p) return;
     focoModal = botao;
-    modal.innerHTML=`<button class="fechar" autofocus aria-label="Fechar" data-fechar>✕</button>${foto(p)}<small>${texto(p.categoria)}</small>
-    <h2>${texto(p.nome)}</h2><p>${texto(p.descricao)}<br>${p.estoque} em estoque</p>
-    <strong class="preco">${dinheiro(p.centavos)}</strong><button class="principal" data-add="${p.id}">Adicionar ao carrinho</button>`;
-    modal.showModal();
+    abrirDetalhe(p);
   }
+  if(d.modalQtd && produtoModal) {
+    const delta = Number(d.modalQtd);
+    const restante = Math.max(0, produtoModal.estoque - (estado.sacola[produtoModal.id] || 0));
+    const avisoEstoque = $('#modal-estoque');
+    if (restante === 0 || (delta > 0 && qtdModal >= restante)) {
+      const msg = 'Limite em estoque: ' + produtoModal.estoque;
+      if (avisoEstoque) {
+        avisoEstoque.textContent = msg;
+        avisoEstoque.classList?.add?.('detalhe-limite');
+      }
+      return avisar(msg);
+    }
+    qtdModal = Math.max(1, Math.min(restante, qtdModal + delta));
+    const visor = $('#modal-qtd');
+    if (visor) visor.textContent = qtdModal;
+    if (avisoEstoque) {
+      const noCarrinho = estado.sacola[produtoModal.id] || 0;
+      avisoEstoque.textContent = noCarrinho > 0
+        ? `${produtoModal.estoque} unidades em estoque (${noCarrinho} no carrinho)`
+        : `${produtoModal.estoque} unidades em estoque`;
+      avisoEstoque.classList?.remove?.('detalhe-limite');
+    }
+    return;
+  }
+  const passoAdd = d.add ? (d.origem === 'modal' ? qtdModal : 1) : -1;
   if('fechar' in d || d.add) modal.close();
-  if(d.add || d.menos) alterar(Number(d.add||d.menos),d.add?1:-1);
+  if(d.add || d.menos) {
+    if (passoAdd !== 0) alterar(Number(d.add||d.menos), passoAdd);
+  }
   if(d.fav) {
     const id=Number(d.fav), ids=estado.favoritos;
     estado.favoritos=ids.includes(id)?ids.filter(n=>n!==id):[...ids,id];
-    botao.setAttribute('aria-pressed',estado.favoritos.includes(id));
+    const ativo = estado.favoritos.includes(id);
+    botao.setAttribute('aria-pressed', ativo);
+    document.querySelectorAll(`button[data-fav="${id}"]`).forEach(el => el.setAttribute('aria-pressed', ativo));
     salvar();
     if(rota()==='salvos') render();
   }
@@ -213,7 +298,8 @@ busca.onkeydown=e=>{
   }
 };
 tela.onchange=e=>{
-  categoria=$('#categoria').value; ordem=$('#ordem').value;catalogo();
+  if(e.target.id!=='categoria' && e.target.id!=='ordem') return;
+  categoria=$('#categoria').value; ordem=$('#ordem').value; catalogo();
   $('#'+e.target.id).focus();
 };
 window.onhashchange=()=>{
