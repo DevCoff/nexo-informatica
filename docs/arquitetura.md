@@ -52,7 +52,7 @@ A ordem de carregamento é centralizada em `public/js/manifesto-scripts.json` e 
 
 | Camada | Arquivos | Responsabilidade |
 | --- | --- | --- |
-| Sessão e segurança | `src/sessao.php` | Sessão PHP com cookies `HttpOnly`/`SameSite=Lax`/`Secure` em produção, token CSRF, expiração por inatividade (15 min admin / 60 min cliente), validação de `sessao_versao`, identificação de IP via `TRUSTED_PROXIES`, limite de login por IP e backoff por conta. |
+| Sessão e segurança | `src/sessao.php` e `src/sessao/` (`rede.php`, `ciclo.php`, `csrf.php`, `autorizacao.php`, `limite_login.php`) | Sessão PHP com cookies `HttpOnly`/`SameSite=Lax`/`Secure` em produção, token CSRF, expiração por inatividade (15 min admin / 60 min cliente), validação de `sessao_versao`, reautenticação admin, identificação de IP via `TRUSTED_PROXIES`, limite de login por IP e backoff por conta. |
 | Endpoints públicos/privados | `public/catalogo.php`, `contato.php`, `conta.php`, `favoritos.php`, `enderecos.php`, `pedidos.php`, `admin.php` | Leitura do método/payload JSON, envio de `Cache-Control: no-store` nas rotas privadas, validação de sessão/CSRF/papel no servidor e serialização da resposta HTTP. |
 | Serviços | `src/servicos/ProdutoServico.php`, `ContatoServico.php`, `AutenticacaoServico.php`, `EnderecoServico.php`, `PedidoServico.php`, `AdminServico.php` | Regras de negócio, cálculo monetário em centavos no servidor, validação de transições de status, transações atômicas de estoque, idempotência de pedidos e rehash de senhas. |
 | Repositórios | `src/repositorios/ProdutoRepositorio.php`, `ContatoRepositorio.php`, `UsuarioRepositorio.php`, `FavoritoRepositorio.php`, `EnderecoRepositorio.php`, `PedidoRepositorio.php`, `AdminRepositorio.php` | Acesso PDO com `ATTR_EMULATE_PREPARES => false`, `SELECT ... FOR UPDATE` para concorrência de estoque e projeções sem campos sensíveis (`senha_hash` nunca é exposto). |
@@ -91,7 +91,7 @@ Dentro de `public/js/catalogo/`, `detalhe.js` e `carrinho.js` dependem apenas de
 | Catálogo inicial de exemplo (50 itens) ou ilustrações SVG | `public/produtos.json`, `public/img/*.svg` e `ferramentas/ilustracoes.py` |
 | Busca, filtros, cards, modal de produto ou carrinho local | `public/js/catalogo/vitrine.js`, `detalhe.js`, `carrinho.js` e orquestração em `public/loja.js` |
 | Páginas Sobre, FAQ, Privacidade ou formulário de contato | `public/js/institucional.js`, `public/js/contato.js`, `public/contato.php`, `src/servicos/ContatoServico.php` |
-| Cadastro, login, sessão, CSRF, perfil, troca de senha ou exclusão de conta | `public/js/conta/`, `public/conta.php`, `src/sessao.php`, `src/servicos/AutenticacaoServico.php` |
+| Cadastro, login, sessão, CSRF, perfil, troca de senha ou exclusão de conta | `public/js/conta/`, `public/conta.php`, `src/sessao/` (via `src/sessao.php`), `src/servicos/AutenticacaoServico.php` |
 | Endereços, checkout simulado, idempotência ou histórico de pedidos | `public/js/pedidos/`, `public/enderecos.php`, `public/pedidos.php`, `src/servicos/PedidoServico.php` |
 | Dashboard e gestão administrativa (produtos, pedidos, clientes, atendimento) | `public/js/admin/`, `public/admin.php`, `src/servicos/AdminServico.php`, `src/repositorios/AdminRepositorio.php` |
 | Manifesto PWA, cache estático e experiência offline | `public/manifest.webmanifest`, `public/sw.js`, `public/offline.html`, `public/js/pwa.js` |
@@ -104,6 +104,7 @@ Dentro de `public/js/catalogo/`, `detalhe.js` e `carrinho.js` dependem apenas de
 | --- | --- | --- |
 | `node ferramentas/verificar-scripts.mjs` | Sincronia exata da ordem de scripts entre manifesto, `index.html` e `sw.js`. | Sempre que alterar arquivos em `public/js/`. |
 | `node montar.mjs && node testes/logica.mjs` | Catálogo JSON, busca sem acento, filtros, modal, estoque, carrinho e build portátil `dist/Nexo.html` em VM Node. | Após qualquer mudança em catálogo, carrinho, institucional ou `montar.mjs`. |
+| `php testes/sessao.php` | Testes de caracterização (sem banco) de HTTPS, timeouts, cookies, ciclo de sessão, CSRF, reautenticação, proxies/CIDR e rate limiting. | Após alterações em `src/sessao.php` ou `src/sessao/*`. |
 | `APP_ENV=test DB_NAME=nexo_test php testes/banco.php` | Schema, migrations, importação idempotente, CRUD, contatos, autenticação, pedidos e privilégios no banco de teste. | Após alterações em `banco/`, `src/repositorios/` ou `src/servicos/`. |
 | `APP_ENV=test DB_NAME=nexo_test php testes/concorrencia.php` | Pedidos simultâneos sobre o mesmo estoque, idempotência concorrente e restituição única em cancelamento. | Após alterações em `PedidoServico.php`, `PedidoRepositorio.php` ou `AdminServico.php`. |
 | `python testes/loja.py` | Responsividade, ausência de overflow e fluxos de interface nas 6 resoluções (`320` a `1920px`). | Após alterações de layout/CSS ou navegação. |
