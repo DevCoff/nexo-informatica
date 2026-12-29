@@ -17,7 +17,7 @@ Este documento descreve como exportar, verificar e restaurar o banco de dados da
 php banco/backup.php --modo=completo --saida=../backups/nexo-completo.sql
 ```
 
-Gera o arquivo `.sql` em ordem compatível com chaves estrangeiras e um arquivo complementar `.sql.sha256` para verificação de integridade. Comentários exclusivos do TiDB (como `CLUSTERED`) são removidos para permitir restauração direta em MySQL 8.4 ou MariaDB.
+Gera o arquivo `.sql` em uma transação de leitura consistente (`REPEATABLE READ` + `WITH CONSISTENT SNAPSHOT`), em ordem compatível com chaves estrangeiras, junto ao arquivo obrigatório `.sql.sha256` para verificação de integridade. Comentários exclusivos do TiDB (como `CLUSTERED`) são removidos para permitir restauração direta em MySQL 8.4 ou MariaDB.
 
 ### Exportação somente da estrutura
 

@@ -121,9 +121,20 @@ function restaurar_executar(PDO $db, string $arquivo, array $opcoes = []): array
         );
     }
 
-    $validacao = backup_verificar_arquivo($arquivo);
+    // Validação completa (incluindo SHA-256 obrigatório e parsing SQL) ANTES de qualquer limpeza de tabelas
+    $validacao = backup_verificar_arquivo($arquivo, true);
     $conteudo = (string) file_get_contents($arquivo);
     $instrucoes = restaurar_dividir_sql($conteudo);
+    $temCreate = false;
+    foreach ($instrucoes as $cmd) {
+        if (stripos($cmd, 'CREATE TABLE') === 0) {
+            $temCreate = true;
+            break;
+        }
+    }
+    if (count($instrucoes) < 3 || !$temCreate) {
+        throw new RuntimeException('Backup inválido: instruções SQL insuficientes para restauração segura.');
+    }
 
     if (!empty($opcoes['limpar_antes'])) {
         $db->exec('SET FOREIGN_KEY_CHECKS = 0');

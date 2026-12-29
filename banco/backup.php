@@ -48,15 +48,17 @@ function backup_caminho_seguro(string $caminho): string
         throw new RuntimeException("Não foi possível criar o diretório de destino: $dir");
     }
     $dirReal = realpath($dir);
-    $publicReal = realpath(__DIR__ . '/../public');
     if ($dirReal === false) {
         throw new RuntimeException("Diretório inválido: $dir");
     }
-    if ($publicReal !== false) {
-        $dirNorm = str_replace('\\', '/', strtolower($dirReal));
-        $pubNorm = str_replace('\\', '/', strtolower($publicReal));
-        if ($dirNorm === $pubNorm || str_starts_with($dirNorm, $pubNorm . '/')) {
-            throw new RuntimeException('Recusado: arquivos de backup não podem ser gravados dentro de public/.');
+    $dirNorm = str_replace('\\', '/', strtolower($dirReal));
+    foreach ([__DIR__ . '/../public', __DIR__ . '/../html'] as $candWeb) {
+        $webReal = realpath($candWeb);
+        if ($webReal !== false) {
+            $webNorm = str_replace('\\', '/', strtolower($webReal));
+            if ($dirNorm === $webNorm || str_starts_with($dirNorm, $webNorm . '/')) {
+                throw new RuntimeException('Recusado: arquivos de backup não podem ser gravados dentro do diretório público.');
+            }
         }
     }
     return $dirReal . DIRECTORY_SEPARATOR . basename($caminho);
@@ -90,7 +92,13 @@ function backup_exportar(PDO $db, string $caminhoSaida, string $modo = 'completo
     }
 
     $contagens = [];
+    $emTransacao = false;
     try {
+        // Garante leitura consistente entre tabelas durante operações simultâneas (MySQL/MariaDB/TiDB)
+        $db->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $db->exec('START TRANSACTION WITH CONSISTENT SNAPSHOT');
+        $emTransacao = true;
+
         fwrite($fp, "-- Nexo Informatica - Exportacao logica ($modo)\n");
         fwrite($fp, '-- Gerado em UTC: ' . gmdate('Y-m-d\TH:i:s\Z') . "\n");
         fwrite($fp, "SET NAMES utf8mb4;\n");
@@ -134,6 +142,12 @@ function backup_exportar(PDO $db, string $caminhoSaida, string $modo = 'completo
 
         fwrite($fp, "SET FOREIGN_KEY_CHECKS = 1;\n");
     } finally {
+        if ($emTransacao) {
+            try {
+                $db->exec('ROLLBACK');
+            } catch (Throwable) {
+            }
+        }
         fclose($fp);
     }
 
@@ -152,7 +166,7 @@ function backup_exportar(PDO $db, string $caminhoSaida, string $modo = 'completo
     ];
 }
 
-function backup_verificar_arquivo(string $caminho): array
+function backup_verificar_arquivo(string $caminho, bool $exigirSha256 = true): array
 {
     if (!is_file($caminho) || !is_readable($caminho)) {
         throw new RuntimeException("Arquivo de backup não encontrado ou ilegível: $caminho");
@@ -169,11 +183,18 @@ function backup_verificar_arquivo(string $caminho): array
     }
 
     $shaAtual = hash_file('sha256', $caminho);
+    if ($shaAtual === false) {
+        throw new RuntimeException('Falha ao calcular SHA-256 do arquivo de backup.');
+    }
     $arquivoSha = $caminho . '.sha256';
-    $shaVerificado = false;
-    if (is_file($arquivoSha)) {
+    if (!is_file($arquivoSha) || !is_readable($arquivoSha)) {
+        if ($exigirSha256) {
+            throw new RuntimeException('Arquivo de integridade .sha256 obrigatório ausente: ' . basename($arquivoSha));
+        }
+        $shaVerificado = false;
+    } else {
         $esperado = trim(explode(' ', trim((string) file_get_contents($arquivoSha)))[0]);
-        if ($esperado === '' || !hash_equals(strtolower($esperado), strtolower((string) $shaAtual))) {
+        if ($esperado === '' || preg_match('/^[a-f0-9]{64}$/i', $esperado) !== 1 || !hash_equals(strtolower($esperado), strtolower($shaAtual))) {
             throw new RuntimeException('Checksum SHA-256 não confere com o arquivo .sha256.');
         }
         $shaVerificado = true;
@@ -182,7 +203,7 @@ function backup_verificar_arquivo(string $caminho): array
     return [
         'valido' => true,
         'bytes' => strlen($conteudo),
-        'sha256' => (string) $shaAtual,
+        'sha256' => $shaAtual,
         'sha256_verificado' => $shaVerificado,
     ];
 }
