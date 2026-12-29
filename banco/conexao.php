@@ -42,7 +42,18 @@ function conectar(): PDO
     if (flag_env('DB_SSL', false)) {
         $ca = trim((string) (getenv('DB_SSL_CA') ?: ''));
         if ($ca === '') {
-            foreach (['/etc/ssl/certs/ca-certificates.crt', 'C:\\xampp\\apache\\bin\\curl-ca-bundle.crt'] as $candidato) {
+            $candidatos = [
+                '/etc/ssl/certs/ca-certificates.crt',
+                '/etc/pki/tls/certs/ca-bundle.crt',
+                '/etc/ssl/cert.pem',
+            ];
+            if (function_exists('openssl_get_cert_locations')) {
+                $locais = openssl_get_cert_locations();
+                if (!empty($locais['default_cert_file'])) {
+                    $candidatos[] = (string) $locais['default_cert_file'];
+                }
+            }
+            foreach ($candidatos as $candidato) {
                 if (is_file($candidato)) {
                     $ca = $candidato;
                     break;

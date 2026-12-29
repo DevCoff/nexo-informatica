@@ -1,5 +1,7 @@
 # Nexo Informática
 
+[![CI](https://github.com/DevCoff/nexo-informatica/actions/workflows/ci.yml/badge.svg)](https://github.com/DevCoff/nexo-informatica/actions/workflows/ci.yml)
+
 Uma loja de informática que estou desenvolvendo para o Projeto Prático IV do curso Técnico em Informática para Internet.
 
 Versão publicada: [nexo-informatica-4lj7.onrender.com](https://nexo-informatica-4lj7.onrender.com)
@@ -20,14 +22,23 @@ php -S 127.0.0.1:8080 -t public
 
 Abra [localhost:8080](http://localhost:8080). Sem configurar o banco, a página usa o catálogo de exemplo em `public/produtos.json`.
 
-Se preferir Docker:
+Se preferir Docker (somente aplicação com catálogo JSON):
 
 ```sh
 docker build -t nexo-informatica .
 docker run --rm -p 127.0.0.1:8080:80 nexo-informatica
 ```
 
-O contêiner também respeita a variável de ambiente `PORT` e faz bind em `0.0.0.0`, ficando pronto para publicação direta no Render com o catálogo JSON padrão (sem exigir banco de dados ou credenciais no código).
+Para subir a aplicação junto com um banco MySQL 8.4 LTS local via Docker Compose:
+
+```sh
+cp .env.example .env
+docker compose up --build -d
+```
+
+Consulte [docs/migracao.md](docs/migracao.md) para detalhes de inicialização, importação do catálogo, troca de provedor e rollback, e [docs/backup.md](docs/backup.md) para procedimentos de backup e restauração.
+
+O contêiner respeita a variável de ambiente `PORT` e faz bind em `0.0.0.0`, funcionando tanto localmente quanto em plataformas PaaS (como o Render) sem exigir credenciais na imagem.
 
 ## Publicação no Render
 
@@ -64,13 +75,7 @@ node montar.mjs
 node testes/logica.mjs
 ```
 
-Para testar a navegação e a responsividade nas seis resoluções de referência (`320×568`, `390×844`, `412×915`, `768×1024`, `1366×768` e `1920×1080`), use um ambiente Python com Playwright:
-
-```sh
-python -m pip install playwright
-python -m playwright install chromium
-python testes/loja.py
-```
+A validação de interface em navegador (fluxos completos mobile `390×844` e desktop `1366×768`) pode ser executada com Playwright em Node contra uma instância local (`BASE_URL=http://127.0.0.1:8080 node testes/e2e.mjs`). Nos pull requests e pushes na `main`, o workflow `.github/workflows/ci.yml` executa automaticamente a verificação PHP, os testes Node/portátil, o Docker Compose com MySQL 8.4, os testes de banco/concorrência, backup/restauração, persistência após reinício dos contêineres e os fluxos Playwright.
 
 ## Próximos passos
 

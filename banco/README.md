@@ -9,6 +9,8 @@ Estrutura relacional em MySQL/MariaDB (`InnoDB`, `utf8mb4`) para catálogo, aten
 - `migrations/002_pedidos_pagamento_simulado.sql`: adiciona campos de pagamento simulado, chave de idempotência, controle de baixa/restituição de estoque e preservação histórica de endereço e nome do produto em `pedidos` e `itens_pedido`.
 - `conexao.php`: conexão PDO com `prepared statements` nativos e suporte opcional a TLS.
 - `importar.php`: aplica o schema e migrações idempotentes e importa as 4 categorias e os 50 produtos de `public/produtos.json`, preservando alterações já existentes.
+- `backup.php` e `restaurar.php`: exportação lógica portável (`completo` e `estrutura`) com verificação SHA-256 e restauração protegida contra sobrescrita acidental em produção (veja `docs/backup.md`).
+- `docker/02-init-app-user.sh`: inicialização do usuário `nexo_app` com privilégios mínimos no MySQL 8.4 do `compose.yaml`.
 
 ## Variáveis de ambiente
 

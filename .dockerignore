@@ -1,6 +1,15 @@
 .env
 .env.*
 *.pem
+*.crt
+*.sql.bak
+*.dump.sql
+*.sha256
+backups/
+compose.yaml
+compose.override.yaml
+banco/docker/
+docs/
 *.log
 .vscode/
 .idea/

@@ -1,0 +1,52 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:80"
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      PORT: "80"
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: ${DB_NAME:-nexo}
+      DB_USER: ${DB_USER:-nexo_app}
+      DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no arquivo .env}
+      DB_SSL: ${DB_SSL:-false}
+      DB_SSL_CA: ${DB_SSL_CA:-/etc/ssl/certs/ca-certificates.crt}
+      DB_SSL_VERIFY: ${DB_SSL_VERIFY:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - nexo_net
+
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Defina DB_ROOT_PASSWORD no arquivo .env}
+      MYSQL_DATABASE: ${DB_NAME:-nexo}
+      NEXO_APP_USER: ${DB_USER:-nexo_app}
+      NEXO_APP_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no arquivo .env}
+    volumes:
+      - nexo_mysql_data:/var/lib/mysql
+      - ./banco/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./banco/docker/02-init-app-user.sh:/docker-entrypoint-initdb.d/02-init-app-user.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u root --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    networks:
+      - nexo_net
+
+volumes:
+  nexo_mysql_data:
+
+networks:
+  nexo_net:
+    driver: bridge

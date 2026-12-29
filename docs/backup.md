@@ -1,0 +1,73 @@
+# Backup e restauração — Nexo Informática
+
+Este documento descreve como exportar, verificar e restaurar o banco de dados da loja de forma portável entre TiDB Cloud e MySQL/MariaDB convencionais, sem expor senhas em linhas de comando, logs ou no repositório Git.
+
+## Princípios de segurança
+
+- Guarde os arquivos `.sql` e `.sha256` **fora do repositório** e **fora da pasta `public/`** (o script bloqueia gravação dentro de `public/`).
+- `.gitignore` e `.dockerignore` ignoram `backups/`, `*.sql.bak`, `*.dump.sql` e `*.sha256`.
+- Nunca passe senhas em argumentos CLI (`-pSENHA`); utilize exclusivamente variáveis de ambiente (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL`, `DB_SSL_CA`, `DB_SSL_VERIFY`).
+- Não copie dados reais de produção para ambientes de desenvolvimento ou testes; valide restaurações apenas com dados fictícios em banco isolado.
+
+## Exportação lógica (`banco/backup.php`)
+
+### Backup completo (estrutura + dados)
+
+```sh
+php banco/backup.php --modo=completo --saida=../backups/nexo-completo.sql
+```
+
+Gera o arquivo `.sql` em uma transação de leitura consistente (`REPEATABLE READ` + `WITH CONSISTENT SNAPSHOT`), em ordem compatível com chaves estrangeiras, junto ao arquivo obrigatório `.sql.sha256` para verificação de integridade. Comentários exclusivos do TiDB (como `CLUSTERED`) são removidos para permitir restauração direta em MySQL 8.4 ou MariaDB.
+
+### Exportação somente da estrutura
+
+```sh
+php banco/backup.php --modo=estrutura --saida=../backups/nexo-estrutura.sql
+```
+
+### Validação de integridade
+
+```sh
+php banco/backup.php --verificar=../backups/nexo-completo.sql
+```
+
+Confere legibilidade, marcadores de início/fim (`SET FOREIGN_KEY_CHECKS`), presença de `CREATE TABLE` e correspondência do checksum SHA-256.
+
+## Alternativa via `mysqldump`
+
+Quando o binário `mysqldump` estiver disponível na versão compatível com o servidor:
+
+```sh
+# MySQL local ou em rede privada
+MYSQL_PWD="$DB_PASSWORD" mysqldump -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" \
+  --single-transaction --routines=false --set-gtid-purged=OFF "$DB_NAME" > ../backups/nexo.sql
+
+# Provedor em nuvem com TLS (ex.: TiDB Cloud)
+MYSQL_PWD="$DB_PASSWORD" mysqldump -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" \
+  --ssl-mode=VERIFY_CA --ssl-ca="$DB_SSL_CA" --single-transaction --routines=false \
+  --set-gtid-purged=OFF "$DB_NAME" > ../backups/nexo.sql
+```
+
+## Restauração (`banco/restaurar.php`)
+
+### Em banco isolado de teste ou homologação
+
+```sh
+APP_ENV=test DB_NAME=nexo_restore php banco/restaurar.php --arquivo=../backups/nexo-ficticio.sql --limpar-antes
+```
+
+### Proteção contra sobrescrita acidental em produção
+
+O script bloqueia automaticamente qualquer restauração quando `APP_ENV=production` ou quando o banco ativo se chama `nexo`. Para recuperação emergencial intencional após confirmar o arquivo de origem:
+
+```sh
+php banco/backup.php --verificar=../backups/nexo-pre-falha.sql
+php banco/restaurar.php --arquivo=../backups/nexo-pre-falha.sql --limpar-antes --forcar-producao --confirmar-banco=nexo
+```
+
+## Recuperação em caso de falha
+
+1. Interrompa alterações administrativas ou manutenção em andamento.
+2. Valide o último backup íntegro com `php banco/backup.php --verificar=...`.
+3. Se possível, restaure primeiro em um banco paralelo (`nexo_recovery`) e confira contagens e amostras antes de apontar `DB_NAME` ou sobrescrever `nexo`.
+4. Após restaurar, confira `catalogo.php`, login, permissões do usuário `nexo_app` e logs do servidor.

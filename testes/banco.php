@@ -87,7 +87,7 @@ try {
     echo "3. Reexecução idempotente e preservação administrativa OK\n";
 
     // 4. Correspondência exata entre produtos.json e banco
-    $jsonEsperado = json_decode(file_get_contents(__DIR__ . '/../public/produtos.json'), true, 512, JSON_THROW_ON_ERROR);
+    $jsonEsperado = json_decode((string) file_get_contents(localizar_catalogo_json()), true, 512, JSON_THROW_ON_ERROR);
     $servicoProduto = new ProdutoServico(new ProdutoRepositorio($db));
     exigir($servicoProduto->listarCatalogo() === $jsonEsperado, 'Catálogo do banco diverge de public/produtos.json');
     echo "4. Correspondência exata JSON === Banco (50 produtos) OK\n";
