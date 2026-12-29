@@ -170,6 +170,10 @@ jobs:
             ADMIN_PASS="AdminCiNexo#2026!" \
             node testes/e2e.mjs
 
+      - name: Exibir logs em caso de falha
+        if: failure()
+        run: docker compose logs --tail=60 db app || true
+
       - name: Limpar contêineres e volume temporário
         if: always()
         run: docker compose down -v
