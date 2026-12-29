@@ -22,6 +22,15 @@
     entregue: 'Entregue',
     cancelado: 'Cancelado'
   };
+  const BADGE_PEDIDO = {
+    simulado: 'badge-neutro',
+    pendente: 'badge-aviso',
+    confirmado: 'badge-info',
+    enviado: 'badge-info',
+    entregue: 'badge-ok',
+    cancelado: 'badge-erro'
+  };
+  const ROTULO_PAGAMENTO = { pix: 'Pix (simulado)', cartao: 'Cartão (simulado)' };
 
   const estadoAdmin = {
     aba: 'dashboard',
@@ -31,6 +40,11 @@
     imagens: [],
     filtros: { q: '', categoria_id: '', status: 'todos', estoque: 'todos', pagina: 1 },
     lista: { itens: [], total: 0, pagina: 1, total_paginas: 1 },
+    filtrosPedidos: { q: '', status: 'todos', pagina: 1 },
+    listaPedidos: { itens: [], total: 0, pagina: 1, total_paginas: 1, transicoes: {} },
+    pedidoAberto: null,
+    pedidoDetalhe: null,
+    carregandoPedidoDetalhe: false,
     filtrosClientes: { q: '', situacao: 'todos', pagina: 1 },
     listaClientes: { itens: [], total: 0, pagina: 1, total_paginas: 1 },
     clienteAberto: null,
@@ -91,9 +105,10 @@
   }
 
   function cardMetrica(titulo, valor, detalhe, destaque = '') {
+    const textoValor = typeof valor === 'string' ? escapar(valor) : String(Number(valor) || 0);
     return `<article class="admin-kpi ${destaque}">
       <span>${escapar(titulo)}</span>
-      <strong>${Number(valor) || 0}</strong>
+      <strong>${textoValor}</strong>
       ${detalhe ? `<small>${escapar(detalhe)}</small>` : ''}
     </article>`;
   }
@@ -109,6 +124,8 @@
         ${cardMetrica('Produtos ativos', m.produtos_ativos, m.produtos_inativos ? `${m.produtos_inativos} inativo(s)` : 'Catálogo publicado')}
         ${cardMetrica('Sem estoque', m.sem_estoque, 'Ativos com 0 un.', m.sem_estoque > 0 ? 'kpi-alerta' : '')}
         ${cardMetrica('Estoque baixo', m.estoque_baixo, 'Entre 1 e 5 un.', m.estoque_baixo > 0 ? 'kpi-aviso' : '')}
+        ${cardMetrica('Pedidos registrados', m.total_pedidos, `${m.pedidos_em_andamento || 0} em andamento`)}
+        ${cardMetrica('Volume simulado', dinheiro(m.total_simulado_centavos), 'Valores fictícios (acadêmico)')}
         ${cardMetrica('Clientes', m.total_clientes, 'Contas cadastradas')}
         ${cardMetrica('Mensagens pendentes', m.mensagens_pendentes, 'Recebidas ou em atendimento', m.mensagens_pendentes > 0 ? 'kpi-aviso' : '')}
       </div>`;
@@ -355,8 +372,89 @@
       </div>`;
   }
 
+  function renderPedidos() {
+    const f = estadoAdmin.filtrosPedidos;
+    const { itens, total, pagina, total_paginas, transicoes } = estadoAdmin.listaPedidos;
+    const linhas = itens.length ? itens.map(p => {
+      const aberto = estadoAdmin.pedidoAberto === p.id;
+      const detalhe = aberto && estadoAdmin.pedidoDetalhe?.id === p.id ? estadoAdmin.pedidoDetalhe : null;
+      const proximos = (transicoes && transicoes[p.status]) || [];
+      let detalheHtml = '';
+      if (aberto) {
+        if (estadoAdmin.carregandoPedidoDetalhe || !detalhe) {
+          detalheHtml = '<div class="admin-detalhe-caixa"><p>Carregando detalhes do pedido...</p></div>';
+        } else {
+          const itensHtml = (detalhe.itens || []).map(i =>
+            `<li><span>${i.quantidade} × ${escapar(i.produto_nome)} (${dinheiro(i.preco_unitario_centavos)} un.)</span><strong>${dinheiro(i.subtotal_centavos)}</strong></li>`
+          ).join('');
+          const estoqueNota = detalhe.estoque_restituido
+            ? '<p><span class="badge badge-ok">Estoque já restituído</span></p>'
+            : (detalhe.estoque_baixado ? '<p class="dica-campo">Ao cancelar este pedido, o estoque baixado será restituído uma única vez.</p>' : '<p class="dica-campo">Este pedido não baixou estoque (pagamento simulado recusado).</p>');
+          const controleStatus = proximos.length
+            ? `<div class="admin-status-linha">
+                <label for="ped-st-${detalhe.id}">Nova situação</label>
+                <select id="ped-st-${detalhe.id}" data-pedido-select="${detalhe.id}">
+                  ${proximos.map(st => `<option value="${st}">${escapar(ROTULO_PEDIDO[st] || st)}</option>`).join('')}
+                </select>
+                <button type="button" class="principal" data-pedido-salvar="${detalhe.id}">Atualizar situação</button>
+              </div>`
+            : '<p class="dica-campo">Este pedido atingiu um estado final e não permite novas transições.</p>';
+          detalheHtml = `<div class="admin-detalhe-caixa">
+            <p><strong>Cliente:</strong> ${escapar(detalhe.cliente_nome)}${detalhe.cliente_email ? ' (' + escapar(detalhe.cliente_email) + ')' : ''}</p>
+            ${detalhe.endereco_resumo ? `<p><strong>Entrega:</strong> ${escapar(detalhe.endereco_resumo)}</p>` : ''}
+            <p><strong>Pagamento simulado:</strong> ${escapar(ROTULO_PAGAMENTO[detalhe.metodo_pagamento] || detalhe.metodo_pagamento)} · ${detalhe.pagamento_status === 'aprovado' ? 'Aprovado' : 'Recusado'}</p>
+            <ul class="admin-sublista">${itensHtml}</ul>
+            ${estoqueNota}
+            ${controleStatus}
+          </div>`;
+        }
+      }
+
+      const pagBadge = p.pagamento_status === 'aprovado' ? 'badge-ok' : 'badge-erro';
+      return `<article class="admin-card ${p.status === 'cancelado' ? 'admin-inativo' : ''}">
+        <div class="admin-card-topo">
+          <div class="admin-item-info">
+            <div class="admin-item-cabecalho">
+              <strong>${escapar(p.codigo)}</strong>
+              <span class="badge ${BADGE_PEDIDO[p.status] || 'badge-neutro'}">${escapar(ROTULO_PEDIDO[p.status] || p.status)}</span>
+              <span class="badge ${pagBadge}">${p.pagamento_status === 'aprovado' ? 'Simulação aprovada' : 'Simulação recusada'}</span>
+            </div>
+            <p>${escapar(p.cliente_nome)} · ${p.total_itens} item(ns) · ${escapar(formatarData(p.criado_em))} · Total simulado: <strong>${dinheiro(p.total_centavos)}</strong></p>
+          </div>
+          <div class="admin-item-acoes">
+            <button type="button" class="botao-secundario" data-pedido-abrir="${p.id}" aria-expanded="${aberto ? 'true' : 'false'}">${aberto ? 'Ocultar detalhes' : 'Ver detalhes'}</button>
+          </div>
+        </div>
+        ${detalheHtml}
+      </article>`;
+    }).join('') : '<p class="lead">Nenhum pedido encontrado para os filtros informados.</p>';
+
+    return `<div class="admin-topo">
+        <div><small>Operação simulada</small><h1>Pedidos (${total})</h1></div>
+      </div>
+      <p class="dica-campo">Todos os valores exibidos são simulados para demonstração acadêmica, sem transações financeiras reais.</p>
+      <div class="admin-filtros admin-filtros-2">
+        <input id="admin-ped-busca" type="search" aria-label="Pesquisar pedidos" placeholder="Pesquisar por código ou cliente" value="${escapar(f.q)}">
+        <select id="admin-ped-status" aria-label="Filtrar pedidos por situação">
+          <option value="todos" ${f.status === 'todos' ? 'selected' : ''}>Todas as situações</option>
+          <option value="pendente" ${f.status === 'pendente' ? 'selected' : ''}>Pendente</option>
+          <option value="confirmado" ${f.status === 'confirmado' ? 'selected' : ''}>Confirmado</option>
+          <option value="enviado" ${f.status === 'enviado' ? 'selected' : ''}>Enviado</option>
+          <option value="entregue" ${f.status === 'entregue' ? 'selected' : ''}>Entregue</option>
+          <option value="cancelado" ${f.status === 'cancelado' ? 'selected' : ''}>Cancelado</option>
+        </select>
+      </div>
+      <div class="admin-lista">${linhas}</div>
+      <div class="admin-paginacao">
+        <button type="button" class="botao-secundario" data-ped-pag="${pagina - 1}" ${pagina <= 1 ? 'disabled' : ''}>Anterior</button>
+        <span>Página ${pagina} de ${total_paginas}</span>
+        <button type="button" class="botao-secundario" data-ped-pag="${pagina + 1}" ${pagina >= total_paginas ? 'disabled' : ''}>Próxima</button>
+      </div>`;
+  }
+
   function renderConteudoAba() {
     if (estadoAdmin.aba === 'produtos') return renderProdutos();
+    if (estadoAdmin.aba === 'pedidos') return renderPedidos();
     if (estadoAdmin.aba === 'clientes') return renderClientes();
     if (estadoAdmin.aba === 'atendimento') return renderAtendimento();
     return renderDashboard();
@@ -373,6 +471,7 @@
         <div class="admin-nav" role="navigation" aria-label="Seções do painel">
           <button type="button" data-admin-aba="dashboard" aria-current="${estadoAdmin.aba === 'dashboard' ? 'page' : 'false'}">Dashboard</button>
           <button type="button" data-admin-aba="produtos" aria-current="${estadoAdmin.aba === 'produtos' ? 'page' : 'false'}">Produtos</button>
+          <button type="button" data-admin-aba="pedidos" aria-current="${estadoAdmin.aba === 'pedidos' ? 'page' : 'false'}">Pedidos</button>
           <button type="button" data-admin-aba="clientes" aria-current="${estadoAdmin.aba === 'clientes' ? 'page' : 'false'}">Clientes</button>
           <button type="button" data-admin-aba="atendimento" aria-current="${estadoAdmin.aba === 'atendimento' ? 'page' : 'false'}">Atendimento</button>
           <a href="#inicio" class="admin-voltar">← Voltar à loja</a>
@@ -419,6 +518,19 @@
       });
       if (lista.status === 200 && lista.dados?.ok) {
         estadoAdmin.lista = lista.dados;
+      }
+    } else if (estadoAdmin.aba === 'pedidos') {
+      const f = estadoAdmin.filtrosPedidos;
+      const lista = await apiGet({
+        acao: 'pedidos',
+        q: f.q,
+        status: f.status,
+        pagina: f.pagina
+      });
+      if (lista.status === 200 && lista.dados?.ok) {
+        estadoAdmin.listaPedidos = lista.dados;
+      } else {
+        estadoAdmin.aviso = { tipo: 'erro', texto: lista.dados?.mensagem || 'Não foi possível carregar os pedidos.' };
       }
     } else if (estadoAdmin.aba === 'clientes') {
       const f = estadoAdmin.filtrosClientes;
@@ -490,6 +602,98 @@
         recarregar();
       });
     });
+
+    container.querySelectorAll('[data-pedido-abrir]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.pedidoAbrir);
+        if (estadoAdmin.pedidoAberto === id) {
+          estadoAdmin.pedidoAberto = null;
+          estadoAdmin.pedidoDetalhe = null;
+          container.innerHTML = renderLayout();
+          vincularEventos(container, hooks);
+          return;
+        }
+        estadoAdmin.pedidoAberto = id;
+        estadoAdmin.pedidoDetalhe = null;
+        estadoAdmin.carregandoPedidoDetalhe = true;
+        container.innerHTML = renderLayout();
+        vincularEventos(container, hooks);
+
+        const res = await apiGet({ acao: 'pedido_detalhe', id });
+        estadoAdmin.carregandoPedidoDetalhe = false;
+        if (res.status === 200 && res.dados?.ok) {
+          estadoAdmin.pedidoDetalhe = res.dados.pedido;
+        } else {
+          estadoAdmin.aviso = { tipo: 'erro', texto: res.dados?.mensagem || 'Não foi possível carregar os detalhes do pedido.' };
+        }
+        container.innerHTML = renderLayout();
+        vincularEventos(container, hooks);
+      });
+    });
+
+    container.querySelectorAll('[data-pedido-salvar]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (estadoAdmin.ocupado) return;
+        const id = Number(btn.dataset.pedidoSalvar);
+        const sel = container.querySelector(`[data-pedido-select="${id}"]`);
+        if (!sel) return;
+        estadoAdmin.ocupado = true;
+        btn.disabled = true;
+        try {
+          const res = await apiPost({ acao: 'atualizar_pedido', id, status: sel.value });
+          if (res.status === 200 && res.dados?.ok) {
+            if (res.dados.metricas) estadoAdmin.metricas = res.dados.metricas;
+            if (res.dados.pedido) estadoAdmin.pedidoDetalhe = res.dados.pedido;
+            estadoAdmin.aviso = { tipo: 'sucesso', texto: res.dados.mensagem };
+            if (res.dados.estoque_restituido_agora) {
+              await hooks.recarregarCatalogo();
+            }
+            await recarregar();
+          } else {
+            estadoAdmin.aviso = { tipo: 'erro', texto: res.dados?.mensagem || 'Não foi possível atualizar a situação do pedido.' };
+            await recarregar();
+          }
+        } finally {
+          estadoAdmin.ocupado = false;
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-ped-pag]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        estadoAdmin.filtrosPedidos.pagina = Math.max(1, Number(btn.dataset.pedPag));
+        estadoAdmin.pedidoAberto = null;
+        estadoAdmin.pedidoDetalhe = null;
+        recarregar();
+      });
+    });
+
+    const pedBusca = container.querySelector('#admin-ped-busca');
+    if (pedBusca) {
+      let debounce;
+      pedBusca.addEventListener('input', () => {
+        estadoAdmin.filtrosPedidos.q = pedBusca.value;
+        estadoAdmin.filtrosPedidos.pagina = 1;
+        estadoAdmin.pedidoAberto = null;
+        estadoAdmin.pedidoDetalhe = null;
+        clearTimeout(debounce);
+        debounce = setTimeout(() => recarregar().then(() => {
+          const novo = container.querySelector('#admin-ped-busca');
+          if (novo) { novo.focus(); novo.setSelectionRange(novo.value.length, novo.value.length); }
+        }), 250);
+      });
+    }
+
+    const pedStatus = container.querySelector('#admin-ped-status');
+    if (pedStatus) {
+      pedStatus.addEventListener('change', () => {
+        estadoAdmin.filtrosPedidos.status = pedStatus.value;
+        estadoAdmin.filtrosPedidos.pagina = 1;
+        estadoAdmin.pedidoAberto = null;
+        estadoAdmin.pedidoDetalhe = null;
+        recarregar();
+      });
+    }
 
     container.querySelectorAll('[data-cliente-pedidos]').forEach(btn => {
       btn.addEventListener('click', async () => {
