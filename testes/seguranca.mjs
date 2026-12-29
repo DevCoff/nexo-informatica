@@ -305,6 +305,73 @@ try {
       }, ADMIN_PASS);
       exigir(resExclAdm === 403, `API permitiu ou respondeu ${resExclAdm} em exclusão de admin (esperado 403)`);
 
+      // Valida troca repetida de abas no painel admin sem duplicação de requisições
+      await pageAdm.goto(`${BASE}/#admin`, { waitUntil: 'networkidle' });
+      await pageAdm.waitForSelector('[data-admin-aba="produtos"]', { timeout: 10000 });
+      for (const aba of ['produtos', 'pedidos', 'clientes', 'atendimento', 'dashboard', 'produtos']) {
+        await pageAdm.click(`.admin-nav [data-admin-aba="${aba}"]`);
+        await pageAdm.waitForSelector(`.admin-nav [data-admin-aba="${aba}"][aria-current="page"]`, { timeout: 10000 });
+      }
+      let reqsPag = 0;
+      const contarReq = req => { if (req.url().includes('admin.php?acao=produtos')) reqsPag++; };
+      pageAdm.on('request', contarReq);
+      await Promise.all([
+        pageAdm.waitForResponse(r => r.url().includes('admin.php?acao=produtos') && r.status() === 200),
+        pageAdm.selectOption('#admin-status', 'ativos')
+      ]);
+      pageAdm.off('request', contarReq);
+      exigir(reqsPag === 1, `Esperava 1 requisição de filtro após troca repetida de abas, recebeu ${reqsPag}`);
+
+      // Teste determinístico de resposta assíncrona atrasada durante logout administrativo
+      let liberarAtrasada;
+      let avisarInterceptada;
+      const respostaLiberada = new Promise(resolve => { liberarAtrasada = resolve; });
+      const requisicaoInterceptada = new Promise(resolve => { avisarInterceptada = resolve; });
+      await pageAdm.route('**/admin.php?acao=pedidos*', async route => {
+        avisarInterceptada();
+        await respostaLiberada;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            itens: [{ id: 999, codigo: 'PED-OBSOLETO', status: 'confirmado', pagamento_status: 'aprovado', cliente_nome: 'Vazamento Simulado', total_itens: 1, total_centavos: 1000, criado_em: '2026-01-01 00:00:00' }],
+            total: 1,
+            pagina: 1,
+            total_paginas: 1,
+            transicoes: {}
+          })
+        });
+      });
+
+      await pageAdm.click('.admin-nav [data-admin-aba="pedidos"]');
+      await requisicaoInterceptada;
+
+      // Enquanto admin.php?acao=pedidos está em andamento, navega para #conta e encerra sessão
+      await pageAdm.goto(`${BASE}/#conta`, { waitUntil: 'networkidle' });
+      await pageAdm.click('#conta-sair');
+      await pageAdm.waitForSelector('#form-login', { timeout: 10000 });
+
+      // Libera a resposta atrasada e confirma que ela NÃO restaura estado privado nem sobrescreve a tela atual
+      const respAtrasada = pageAdm.waitForResponse(r => r.url().includes('admin.php?acao=pedidos'));
+      liberarAtrasada();
+      await respAtrasada;
+      await pageAdm.unroute('**/admin.php?acao=pedidos*');
+
+      await pageAdm.waitForSelector('#form-login', { timeout: 5000 });
+      const estadoAdminPosAtraso = await pageAdm.evaluate(() => ({
+        itensPedidos: window.NexoAdminInterno?.estado?.dados?.listaPedidos?.itens?.length ?? -1,
+        metricas: window.NexoAdminInterno?.estado?.dados?.metricas ?? null,
+        htmlMain: document.querySelector('main')?.textContent || ''
+      }));
+      exigir(estadoAdminPosAtraso.itensPedidos === 0 && estadoAdminPosAtraso.metricas === null, 'Resposta atrasada restaurou dados administrativos após logout');
+      exigir(!estadoAdminPosAtraso.htmlMain.includes('Operação simulada'), 'Resposta atrasada sobrescreveu interface atual após logout');
+
+      await pageAdm.goto(`${BASE}/#admin`, { waitUntil: 'networkidle' });
+      await pageAdm.waitForSelector('h1:has-text("Acesso restrito")', { timeout: 10000 });
+      const textoPosLogoutAdm = await pageAdm.locator('main').textContent();
+      exigir(!textoPosLogoutAdm.includes('Volume simulado') && !textoPosLogoutAdm.includes('Gerenciar produtos'), 'Dados administrativos permaneceram após logout');
+
       // Verifica Cache Storage sem dados privados/admin
       const urlsCache = await pageAdm.evaluate(async () => {
         if (!('caches' in window)) return [];

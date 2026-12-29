@@ -3,7 +3,7 @@
 // Service Worker da Nexo Informática — cache restrito exclusivamente a ativos públicos estáticos.
 // Nunca armazena endpoints PHP, dados autenticados, preços, estoques, checkout ou sessões.
 const CACHE_PREFIXO = 'nexo-static-';
-const CACHE_ATUAL = 'nexo-static-v3';
+const CACHE_ATUAL = 'nexo-static-v4';
 
 const PRECACHE = [
   'offline.html',
@@ -20,7 +20,14 @@ const PRECACHE = [
   'js/conta/seguranca.js',
   'js/conta/index.js',
   'js/pedidos.js',
-  'js/admin.js',
+  'js/admin/estado.js',
+  'js/admin/api.js',
+  'js/admin/painel.js',
+  'js/admin/produtos.js',
+  'js/admin/pedidos.js',
+  'js/admin/clientes.js',
+  'js/admin/atendimento.js',
+  'js/admin/index.js',
   'js/pwa.js',
   'manifest.webmanifest',
   'img/icon-192.png',

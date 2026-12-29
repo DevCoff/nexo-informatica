@@ -10,7 +10,14 @@
   "js/conta/seguranca.js",
   "js/conta/index.js",
   "js/pedidos.js",
-  "js/admin.js",
+  "js/admin/estado.js",
+  "js/admin/api.js",
+  "js/admin/painel.js",
+  "js/admin/produtos.js",
+  "js/admin/pedidos.js",
+  "js/admin/clientes.js",
+  "js/admin/atendimento.js",
+  "js/admin/index.js",
   "js/pwa.js",
   "loja.js"
 ]
