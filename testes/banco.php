@@ -3,9 +3,11 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../banco/conexao.php';
 require_once __DIR__ . '/../banco/importar.php';
+require_once __DIR__ . '/../banco/admin.php';
 require_once __DIR__ . '/../src/servicos/ProdutoServico.php';
 require_once __DIR__ . '/../src/servicos/ContatoServico.php';
 require_once __DIR__ . '/../src/servicos/AutenticacaoServico.php';
+require_once __DIR__ . '/../src/servicos/AdminServico.php';
 require_once __DIR__ . '/../src/repositorios/FavoritoRepositorio.php';
 
 function exigir(bool $condicao, string $mensagem): void
@@ -32,7 +34,8 @@ function limpar_dados_teste(PDO $db, string $ipTesteHash): void
 {
     $db->prepare('DELETE FROM contatos WHERE ip_hash = :h')->execute([':h' => $ipTesteHash]);
     $db->prepare('DELETE FROM pedidos WHERE codigo = :c')->execute([':c' => 'PED-TESTE-0001']);
-    $db->prepare("DELETE FROM usuarios WHERE email IN ('cliente.teste@exemplo.invalid', 'auth.a@exemplo.invalid', 'auth.b@exemplo.invalid', 'auth.a.novo@exemplo.invalid')")->execute();
+    $db->prepare('DELETE FROM produtos WHERE id > 50')->execute();
+    $db->prepare("DELETE FROM usuarios WHERE email IN ('cliente.teste@exemplo.invalid', 'auth.a@exemplo.invalid', 'auth.b@exemplo.invalid', 'auth.a.novo@exemplo.invalid', 'admin.teste@exemplo.invalid')")->execute();
 }
 
 // 1. Criação das 8 tabelas e motor InnoDB / utf8mb4
@@ -239,6 +242,46 @@ try {
     $favRepo->adicionar($idB, 3);
     exigir($favRepo->listarIdsPorUsuario($idA) === [1, 2] && $favRepo->listarIdsPorUsuario($idB) === [3], 'Isolamento após adição em B falhou');
     echo "8. Autenticação, perfil, senha e favoritos isolados OK\n";
+
+    // 9. Painel administrativo: CLI, autorização, dashboard real e CRUD de produtos
+    $adminCriado = criar_admin($db, 'Admin Ficticio', 'admin.teste@exemplo.invalid', 'senha admin segura 2026');
+    exigir($adminCriado['papel'] === 'admin', 'CLI criar_admin deveria criar papel admin');
+
+    $adminSrv = new AdminServico(new AdminRepositorio($db), new UsuarioRepositorio($db));
+    exigir($adminSrv->autorizar(null)['status'] === 401, 'Visitante deveria receber 401 no admin');
+    exigir($adminSrv->autorizar($idA)['status'] === 403, 'Cliente deveria receber 403 no admin');
+    exigir($adminSrv->autorizar($adminCriado['id'])['status'] === 200, 'Admin ativo deveria receber 200');
+
+    $dash = $adminSrv->dashboard();
+    exigir($dash['metricas']['produtos_ativos'] === 50 && count($dash['categorias']) === 4 && count($dash['imagens']) === 16, 'Dashboard retornou métricas inconsistentes');
+
+    $catId = $dash['categorias'][0]['id'];
+    $negativo = $adminSrv->criarProduto([
+        'nome' => 'Item Invalido', 'descricao' => 'Teste estoque negativo',
+        'categoria_id' => $catId, 'imagem' => '../hack', 'centavos' => 0, 'estoque' => -2,
+    ]);
+    exigir($negativo['status'] === 422 && isset($negativo['corpo']['erros']['estoque'], $negativo['corpo']['erros']['centavos'], $negativo['corpo']['erros']['imagem']), 'Validação admin deveria bloquear estoque negativo, preço 0 e imagem inválida');
+
+    $novoProd = $adminSrv->criarProduto([
+        'nome' => 'Mouse Teste Admin', 'descricao' => 'Sem fio, 1000 DPI, USB',
+        'categoria_id' => $catId, 'imagem' => 'mouse', 'centavos' => 15990, 'estoque' => 3, 'ativo' => 1,
+    ]);
+    exigir($novoProd['status'] === 201 && $novoProd['corpo']['produto']['id'] > 50, 'Cadastro admin de produto falhou');
+    $novoId = $novoProd['corpo']['produto']['id'];
+
+    $editProd = $adminSrv->editarProduto([
+        'id' => $novoId, 'nome' => 'Mouse Teste Editado', 'descricao' => 'Sem fio, 2000 DPI, USB-C',
+        'categoria_id' => $catId, 'imagem' => 'mouse', 'centavos' => 17990, 'estoque' => 0, 'ativo' => 1,
+    ]);
+    exigir($editProd['status'] === 200 && $editProd['corpo']['produto']['estoque'] === 0 && $editProd['corpo']['produto']['centavos'] === 17990, 'Edição admin de produto falhou');
+
+    $desat = $adminSrv->alternarStatus(['id' => $novoId, 'ativo' => 0]);
+    exigir($desat['status'] === 200 && $desat['corpo']['produto']['ativo'] === 0, 'Desativação de produto falhou');
+    exigir(count($servicoProduto->listarCatalogo()) === 50, 'Produto inativo não deveria aparecer no catálogo público');
+
+    $paginado = $adminSrv->listarProdutos(['q' => 'Mouse Teste Editado', 'status' => 'inativos', 'estoque' => 'zerado', 'pagina' => 1]);
+    exigir($paginado['total'] === 1 && $paginado['itens'][0]['id'] === $novoId, 'Filtro/pesquisa/paginação admin falhou');
+    echo "9. Painel admin (CLI, auth 401/403/200, dashboard, CRUD e filtros) OK\n";
 } finally {
     limpar_dados_teste($db, $ipTesteHash);
 }

@@ -32,11 +32,21 @@ Recomenda-se separar as credenciais usadas para migração das credenciais usada
 
 - **Conta de migração (`banco/importar.php`):** `CREATE`, `ALTER`, `INDEX`, `SELECT`, `INSERT` no banco `nexo`.
 - **Conta da aplicação em execução (`nexo_app`):**
-  - `SELECT` em `nexo.categorias` e `nexo.produtos`
+  - `SELECT` em `nexo.categorias`
+  - `SELECT, INSERT, UPDATE` em `nexo.produtos` (para o painel administrativo cadastrar, editar e ativar/desativar itens, sem `DELETE`)
   - `SELECT, INSERT` em `nexo.contatos`
   - `SELECT, INSERT, DELETE` em `nexo.favoritos`
   - Em **MySQL 8 / MariaDB**: `SELECT, INSERT (nome, email, senha_hash), UPDATE (nome, email, senha_hash, atualizado_em)` em `nexo.usuarios` (bloqueando alteração de `papel` e `ativo` no próprio SGBD).
   - Em **TiDB Cloud Starter (`v8.5.3`)**: o TiDB não aplica privilégios por coluna (`mysql.columns_priv`), exigindo `SELECT, INSERT, UPDATE` no nível da tabela `nexo.usuarios` (sem `DELETE`/`DROP`/`ALTER`); a proteção de `papel` e `ativo` é mantida nas consultas parametrizadas de `src/repositorios/UsuarioRepositorio.php`.
+
+## Provisionamento de administrador (CLI)
+
+Não há conta administrativa nem senha padrão no código. Para criar ou promover um administrador usando as credenciais administrativas locais:
+
+```sh
+php banco/admin.php criar --nome="Nome" --email="admin@exemplo.invalid"
+php banco/admin.php promover --email="admin@exemplo.invalid"
+```
 
 ## Importação e teste local
 

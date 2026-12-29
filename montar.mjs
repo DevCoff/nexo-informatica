@@ -9,6 +9,7 @@ for (const {imagem} of JSON.parse(dados)) {
 const institucional = ler('js/institucional.js');
 const contato = ler('js/contato.js');
 const conta = ler('js/conta.js');
+const admin = ler('js/admin.js');
 const js = ler('loja.js')
   .replace('img/${encodeURIComponent(p.imagem)}.svg','${imagens[p.imagem]}')
   .replace('img/fone.svg','${imagens.fone}')
@@ -17,6 +18,6 @@ const pagina = ler('index.html')
   .replace('<link rel="stylesheet" href="estilo.css">',()=>'<style>'+ler('estilo.css')+'</style>')
   .replace(/<script defer src="[^"]+"><\/script>\r?\n?/g,'')
   .replace('<body>','<body data-modo="portatil">')
-  .replace('</body>',()=>'<script>const imagens='+JSON.stringify(imagens)+';\n'+institucional+'\n'+contato+'\n'+conta+'\n'+js+'</script></body>');
+  .replace('</body>',()=>'<script>const imagens='+JSON.stringify(imagens)+';\n'+institucional+'\n'+contato+'\n'+conta+'\n'+admin+'\n'+js+'</script></body>');
 mkdirSync('dist',{recursive:true});
 writeFileSync('dist/Nexo.html',pagina);
