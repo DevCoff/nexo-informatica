@@ -30,7 +30,7 @@ Guia objetivo para desenvolvedores humanos e assistentes de IA trabalharem no pr
 - `src/sessao.php`: sessão PHP, CSRF, timeouts de inatividade, proxies confiáveis (`TRUSTED_PROXIES`), limite por IP e backoff por conta.
 - `src/repositorios/` e `src/servicos/`: acesso PDO e regras de negócio separadas por domínio.
 - `banco/`: `schema.sql`, `migrations/`, `conexao.php`, `importar.php`, `admin.php`, `backup.php`, `restaurar.php`, `docker/`.
-- `docs/`: documentação técnica (`arquitetura`, `backup.md`, `manutencao.md`, `migracao.md`, `pwa.md`, `seguranca.md`).
+- `docs/`: documentação técnica (`arquitetura.md`, `backup.md`, `manutencao.md`, `migracao.md`, `pwa.md`, `seguranca.md`).
 
 ## 3. Regras de manutenção e contratos
 

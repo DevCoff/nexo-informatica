@@ -36,7 +36,7 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-Consulte [docs/migracao.md](docs/migracao.md) para detalhes de inicialização, importação do catálogo, troca de provedor e rollback, e [docs/backup.md](docs/backup.md) para procedimentos de backup e restauração.
+Consulte [docs/arquitetura.md](docs/arquitetura.md) para visão geral das camadas, contratos e pontos de manutenção, [docs/migracao.md](docs/migracao.md) para detalhes de inicialização, importação do catálogo, troca de provedor e rollback, e [docs/backup.md](docs/backup.md) para procedimentos de backup e restauração.
 
 O contêiner respeita a variável de ambiente `PORT` e faz bind em `0.0.0.0`, funcionando tanto localmente quanto em plataformas PaaS (como o Render) sem exigir credenciais na imagem.
 
