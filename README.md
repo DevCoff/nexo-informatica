@@ -73,7 +73,7 @@ python testes/loja.py
 
 ## Próximos passos
 
-Quero levar os pedidos para o servidor e criar um painel para atendimento, administração e expedição. Assim a equipe poderá acompanhar o mesmo pedido em computadores diferentes.
+O planejamento por etapas está organizado nas [Milestones do repositório](https://github.com/DevCoff/nexo-informatica/milestones). O painel administrativo (`public/admin.php`, `public/js/admin.js` e provisionamento via `banco/admin.php`) já está estruturado na etapa 4A para dashboard e gestão de produtos/estoque; as etapas seguintes cobrem atendimento/clientes, pedidos no servidor, PWA e compilação distribuível para Windows.
 
 ## Ilustrações e interface
 
