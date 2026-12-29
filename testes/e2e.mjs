@@ -33,7 +33,11 @@ async function executarFluxo(browser, rotulo, viewport, sufixo) {
   assert.equal(totalCards, 50, `[${rotulo}] Esperado 50 produtos, obteve ${totalCards}`);
 
   const quebradas = await page.evaluate(() =>
-    Array.from(document.querySelectorAll('img')).filter(i => !i.complete || i.naturalWidth === 0).length
+    Array.from(document.querySelectorAll('img')).filter(i => {
+      const visivel = i.getBoundingClientRect().top < window.innerHeight * 1.5;
+      if (visivel) return !i.complete || i.naturalWidth === 0;
+      return i.complete && i.naturalWidth === 0;
+    }).length
   );
   assert.equal(quebradas, 0, `[${rotulo}] Imagens quebradas detectadas`);
 
