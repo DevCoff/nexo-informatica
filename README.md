@@ -6,7 +6,7 @@ Versão publicada: [nexo-informatica-4lj7.onrender.com](https://nexo-informatica
 
 Comecei pelo caminho de quem compra pelo celular. Dá para buscar um produto, abrir a ficha com especificações disponíveis e seletor de quantidade, guardar nos favoritos e revisar o carrinho antes de confirmar uma compra de teste. Para experimentar, busque por `mecanico` sem acento e adicione dois teclados T68. O total deve ser R$ 499,80.
 
-A loja também inclui páginas institucionais (Sobre nós, Perguntas frequentes com `details`/`summary` e Fale conosco). O formulário de contato realiza validação no navegador (`public/js/contato.js`) e no servidor (`public/contato.php`), mas ainda não possui serviço de e-mail ou banco configurado para entrega real de mensagens.
+A loja também inclui páginas institucionais (Sobre nós, Perguntas frequentes com `details`/`summary` e Fale conosco) e a área **Minha conta** (`public/conta.php`, `public/favoritos.php`, `public/js/conta.js`) com cadastro de cliente, login/logout via sessão PHP com proteção CSRF, edição de perfil, alteração de senha e sincronização de favoritos no banco. A navegação, o carrinho e a simulação de pedidos continuam funcionando normalmente como visitante.
 
 Os 50 produtos são fictícios. A loja não cobra, não envia mercadorias e não pede dados de cartão. O carrinho, os favoritos e os pedidos de teste ficam no navegador. Se você trocar de aparelho ou limpar os dados do site, não verá esse histórico.
 
