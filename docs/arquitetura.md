@@ -135,3 +135,4 @@ No modo portátil (`data-modo="portatil"`):
 - [docs/migracao.md](migracao.md) e [docs/backup.md](backup.md) — Docker Compose, migração entre provedores MySQL/TiDB e backup/restauração.
 - [docs/manutencao.md](manutencao.md) — Dependabot, CI e rotina de revisão de atualizações.
 - [docs/auditoria.md](auditoria.md) — auditoria técnica pré-entrega (segurança, desempenho local, recuperação de falhas e UX).
+- [docs/distribuicao-windows.md](distribuicao-windows.md) — inicializador compilado Windows x64 (`NexoInformatica.exe`), PHP 8.3 portátil e empacotamento acadêmico.
