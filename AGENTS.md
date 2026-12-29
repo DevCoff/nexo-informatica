@@ -33,7 +33,8 @@ Guia objetivo para desenvolvedores humanos e assistentes de IA trabalharem no pr
 
 ## 3. Regras de manutenção e contratos
 
-- **Princípios:** KISS, DRY, YAGNI, responsabilidade única, nomes descritivos e comentários apenas quando agregarem contexto.
+- **Princípios:** KISS, DRY, YAGNI, responsabilidade única, baixo acoplamento, nomes descritivos e legibilidade sem fragmentação artificial; comentários apenas quando agregarem contexto.
+- **Integridade dos testes:** nunca enfraquecer, remover ou ignorar testes apenas para obter aprovação no CI. Investigue a causa raiz antes de corrigir; alterações legítimas em testes devem ser tecnicamente justificadas.
 - **Preservar contratos:** não quebrar assinaturas públicas (`window.NexoFormato`, `window.NexoHttp`, `window.NexoFormulario`, `window.NexoInstitucional`, `window.NexoContato`, `window.NexoConta`, `window.NexoPedidos`, `window.NexoAdmin`, `window.NexoPwa`) nem contratos JSON dos endpoints PHP.
 - **Compatibilidade com CSP estrita (`script-src 'self'; style-src 'self'`):** nunca adicionar handlers inline (`onclick=`, `onload=`) ou `style="..."` nos templates HTML/JS.
 - **Compatibilidade com `testes/logica.mjs`:** o mock de VM em Node implementa `document.querySelector` (não `getElementById`) — prefira sempre `querySelector('#id')` em código executado na carga inicial.
