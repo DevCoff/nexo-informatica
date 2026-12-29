@@ -152,7 +152,7 @@ try:
                 acionar('[data-menos]')
             acionar('[href="#revisao"]')
             acionar('[data-confirmar]')
-            page.wait_for_selector('.painel h1:text-is("Pedidos de teste")')
+            page.wait_for_selector('.painel h1:text-is("Pedidos de demonstração local")')
             assert '249,90' in page.inner_text('main')
             assert page.inner_text('#itens') == '0'
             assert not erros, erros

@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   validar:
-    name: PHP, Node, Docker MySQL 8.4 e E2E
+    name: PHP, Node, Python, Docker MySQL 8.4 e E2E
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -31,12 +31,31 @@ jobs:
 
     steps:
       - name: Baixar código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Configurar Node.js 20
-        uses: actions/setup-node@v4
+      - name: Configurar Node.js 24
+        uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Verificar compatibilidade e fixação das dependências
+        id: deps
+        run: |
+          set -euo pipefail
+          grep -Eq '^FROM php:8\.3\.[0-9]+-apache-bookworm$' Dockerfile
+          grep -Eq '^[[:space:]]+image: mysql:8\.4(\.[0-9]+)?$' compose.yaml
+          PW_VER=$(grep -E '^playwright==[0-9]+\.[0-9]+\.[0-9]+$' requirements.txt | head -n1 | cut -d= -f3)
+          if [ -z "${PW_VER}" ]; then
+            echo "Erro: requirements.txt deve fixar playwright==X.Y.Z" >&2
+            exit 1
+          fi
+          echo "playwright_version=${PW_VER}" >> "$GITHUB_OUTPUT"
+          echo "Dependências compatíveis: PHP 8.3.x Apache, MySQL 8.4 LTS, Playwright ${PW_VER} (Python + Node sincronizados)."
 
       - name: Verificar sintaxe PHP
         run: |
@@ -46,11 +65,28 @@ jobs:
         run: |
           node montar.mjs
           node testes/logica.mjs
+          node testes/monitor.mjs
 
-      - name: Validar compose.yaml e iniciar Docker Compose com MySQL 8.4
+      - name: Validar compose.yaml e iniciar Docker Compose com MySQL 8.4 (retentativa limitada de rede/inicialização)
         run: |
+          set -euo pipefail
           docker compose config --quiet
-          docker compose up --build -d
+
+          # Até 2 novas tentativas (3 no total) somente para falhas transitórias de pull/inicialização
+          ok=0
+          for tentativa in 1 2 3; do
+            if docker compose up --build -d; then
+              ok=1
+              break
+            fi
+            echo "Tentativa ${tentativa} de inicialização Docker falhou (possível instabilidade transitória)."
+            docker compose down || true
+            if [ "${tentativa}" -lt 3 ]; then
+              sleep 5
+            fi
+          done
+          [ "${ok}" -eq 1 ]
+
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8080/ >/dev/null 2>&1; then
               echo "Aplicação respondendo em http://127.0.0.1:8080/"
@@ -60,7 +96,7 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8080/ >/dev/null
 
-      - name: Importar catálogo inicial e validar HTTP (50 produtos, 4 categorias, controle de acesso)
+      - name: Importar catálogo inicial e validar endpoints HTTP PHP
         run: |
           docker compose exec -T \
             -e DB_USER=root \
@@ -69,6 +105,8 @@ jobs:
 
           node -e "
             (async () => {
+              const home = await fetch('http://127.0.0.1:8080/');
+              if (home.status !== 200) throw new Error('/ != 200: ' + home.status);
               const cat = await fetch('http://127.0.0.1:8080/catalogo.php');
               if (cat.status !== 200) throw new Error('catalogo.php != 200: ' + cat.status);
               const prods = await cat.json();
@@ -78,11 +116,13 @@ jobs:
               }
               const conta = await (await fetch('http://127.0.0.1:8080/conta.php')).json();
               if (!conta.banco_disponivel) throw new Error('banco_disponivel deveria ser true');
-              for (const ep of ['enderecos.php', 'pedidos.php', 'admin.php?acao=dashboard']) {
+              const contatoGet = await fetch('http://127.0.0.1:8080/contato.php');
+              if (contatoGet.status !== 405) throw new Error('contato.php GET deveria retornar 405, retornou ' + contatoGet.status);
+              for (const ep of ['favoritos.php', 'enderecos.php', 'pedidos.php', 'admin.php?acao=dashboard']) {
                 const r = await fetch('http://127.0.0.1:8080/' + ep);
                 if (r.status !== 401) throw new Error(ep + ' deveria retornar 401, retornou ' + r.status);
               }
-              console.log('HTTP MySQL 8.4 OK: 50 produtos, 4 categorias, auth 401');
+              console.log('HTTP MySQL 8.4 OK: 50 produtos, 4 categorias, contato 405, rotas privadas 401');
             })();
           "
 
@@ -120,7 +160,7 @@ jobs:
               php /var/www/banco/backup.php --verificar=/tmp/nexo-estrutura.sql
               php /var/www/banco/backup.php --verificar=/tmp/nexo-completo.sql
 
-              # Deve rejeitar gravação em public/ (/var/www/html) e restauração sem .sha256 ou em produção
+              # Deve rejeitar gravação em diretório público (/var/www/html) e restauração sem .sha256 ou em produção
               ! php /var/www/banco/backup.php --modo=estrutura --saida=/var/www/html/proibido.sql
               cp /tmp/nexo-completo.sql /tmp/sem-sha.sql
               ! APP_ENV=test DB_NAME=nexo_restore php /var/www/banco/restaurar.php --arquivo=/tmp/sem-sha.sql
@@ -150,7 +190,34 @@ jobs:
             })();
           "
 
-      - name: Executar testes E2E Playwright (Mobile 390x844 e Desktop 1366x768)
+      - name: Instalar Playwright fixado (Python e Node sincronizados, retentativa limitada de rede)
+        env:
+          PW_VER: ${{ steps.deps.outputs.playwright_version }}
+        run: |
+          set -euo pipefail
+          retentar_download() {
+            for tentativa in 1 2 3; do
+              if "$@"; then
+                return 0
+              fi
+              echo "Download transitório falhou na tentativa ${tentativa}: $*"
+              if [ "${tentativa}" -lt 3 ]; then
+                sleep 5
+              fi
+            done
+            return 1
+          }
+
+          retentar_download python -m pip install --no-cache-dir -r requirements.txt
+          mkdir -p /tmp/pw-ci
+          retentar_download npm --prefix /tmp/pw-ci install --no-save --no-audit --no-fund "playwright@${PW_VER}"
+          retentar_download python -m playwright install chromium
+
+      - name: Executar testes de responsividade nas 6 resoluções (Python testes/loja.py)
+        run: |
+          python testes/loja.py
+
+      - name: Executar testes E2E completos (Node testes/e2e.mjs em Mobile 390x844 e Desktop 1366x768)
         run: |
           docker compose exec -T \
             -e DB_NAME=nexo \
@@ -161,9 +228,6 @@ jobs:
               --nome="Admin CI" \
               --email="admin.ci@exemplo.invalid"
 
-          mkdir -p /tmp/pw-ci
-          npm --prefix /tmp/pw-ci install --no-save playwright
-          /tmp/pw-ci/node_modules/.bin/playwright install chromium
           NODE_PATH=/tmp/pw-ci/node_modules \
             BASE_URL=http://127.0.0.1:8080 \
             ADMIN_EMAIL="admin.ci@exemplo.invalid" \
