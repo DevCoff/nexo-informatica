@@ -535,13 +535,15 @@ try {
     exigir($userRepoSec->buscarPorId($idB) !== null, 'Exclusão de A não deve afetar cliente B');
     echo "12. Segurança de sessão (timeout, sessao_versao, rehash) e exclusão segura de conta OK\n";
 
-    // 13. Identificação segura de IP (proxies confiáveis) e limitação/backoff de login
+    // 13. Identificação segura de IP (proxies confiáveis via X-Forwarded-For) e limitação/backoff de login
     putenv('TRUSTED_PROXIES=none');
+    putenv('TRUSTED_PROXY_HOPS');
     exigir(
         ip_requisicao([
             'REMOTE_ADDR' => '198.51.100.25',
             'HTTP_X_FORWARDED_FOR' => '203.0.113.99',
             'HTTP_TRUE_CLIENT_IP' => '203.0.113.88',
+            'HTTP_CF_CONNECTING_IP' => '203.0.113.77',
         ]) === '198.51.100.25',
         'Cabeçalhos encaminhados devem ser ignorados quando TRUSTED_PROXIES=none'
     );
@@ -550,18 +552,21 @@ try {
     exigir(
         ip_requisicao([
             'REMOTE_ADDR' => '10.20.30.40',
-            'HTTP_TRUE_CLIENT_IP' => '198.51.100.77',
-            'HTTP_X_FORWARDED_FOR' => '1.1.1.1, 198.51.100.77, 172.16.5.4',
-        ]) === '198.51.100.77',
-        'Proxy confiável deve priorizar True-Client-IP válido'
+            'HTTP_TRUE_CLIENT_IP' => '203.0.113.88',
+            'HTTP_CF_CONNECTING_IP' => '203.0.113.77',
+            'HTTP_X_FORWARDED_FOR' => '203.0.113.1, 198.51.100.55, 172.16.5.4',
+        ]) === '198.51.100.55',
+        'Proxy confiável deve ignorar True-Client-IP/CF-Connecting-IP não garantidos e ler X-Forwarded-For da direita para a esquerda'
     );
+    putenv('TRUSTED_PROXY_HOPS=2');
     exigir(
         ip_requisicao([
             'REMOTE_ADDR' => '10.20.30.40',
-            'HTTP_X_FORWARDED_FOR' => '203.0.113.1, 198.51.100.55, 172.16.5.4',
-        ]) === '198.51.100.55',
-        'X-Forwarded-For deve percorrer da direita para a esquerda descartando proxies confiáveis (anti-spoofing)'
+            'HTTP_X_FORWARDED_FOR' => '203.0.113.99, 198.51.100.77, 172.71.195.123, 10.226.90.65',
+        ]) === '198.51.100.77',
+        'TRUSTED_PROXY_HOPS=2 deve descartar LB privado + borda Cloudflare e ignorar XFF falsificado no início'
     );
+    putenv('TRUSTED_PROXY_HOPS');
     exigir(
         ip_requisicao([
             'REMOTE_ADDR' => '198.51.100.90',

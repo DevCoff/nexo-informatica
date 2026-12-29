@@ -277,10 +277,24 @@ function ip_proxy_confiavel(string $remoteAddr): bool
     return false;
 }
 
+function ip_proxy_hops_configurados(): int
+{
+    $bruto = getenv('TRUSTED_PROXY_HOPS');
+    if ($bruto !== false && is_numeric(trim($bruto))) {
+        $val = (int) trim($bruto);
+        if ($val >= 1 && $val <= 10) {
+            return $val;
+        }
+    }
+    return 0;
+}
+
 /**
  * Identifica o IP do cliente sem confiar indiscriminadamente em cabeçalhos enviados pelo cliente.
- * Cabeçalhos encaminhados (True-Client-IP, CF-Connecting-IP, X-Forwarded-For) só são aceitos
- * quando REMOTE_ADDR pertence a um proxy confiável configurado (TRUSTED_PROXIES ou ambiente Render).
+ * Utiliza exclusivamente X-Forwarded-For (documentado oficialmente pelo Render em
+ * render.com/articles/how-render-handles-ddos-attacks) e somente quando REMOTE_ADDR pertence
+ * a um proxy confiável configurado (TRUSTED_PROXIES ou ambiente Render).
+ * Não prioriza cabeçalhos não garantidos pela documentação do provedor (como True-Client-IP/CF-Connecting-IP).
  */
 function ip_requisicao(?array $server = null): string
 {
@@ -288,23 +302,23 @@ function ip_requisicao(?array $server = null): string
     $remote = trim((string) ($srv['REMOTE_ADDR'] ?? ''));
 
     if ($remote !== '' && ip_proxy_confiavel($remote)) {
-        foreach (['HTTP_TRUE_CLIENT_IP', 'HTTP_CF_CONNECTING_IP'] as $cabecalho) {
-            $candidato = trim((string) ($srv[$cabecalho] ?? ''));
-            if ($candidato !== '' && ip_valido($candidato)) {
-                return $candidato;
-            }
-        }
         $xff = trim((string) ($srv['HTTP_X_FORWARDED_FOR'] ?? ''));
         if ($xff !== '') {
             $partes = array_values(array_filter(array_map('trim', explode(',', $xff)), static fn (string $v): bool => ip_valido($v)));
-            // Percorre da direita para a esquerda, ignorando saltos de proxies confiáveis (evita spoofing no início do cabeçalho)
-            for ($i = count($partes) - 1; $i >= 0; $i--) {
-                if (!ip_proxy_confiavel($partes[$i])) {
-                    return $partes[$i];
-                }
-            }
             if ($partes !== []) {
-                return $partes[0];
+                // Remove saltos finais pertencentes aos próprios proxies confiáveis (ex.: load balancer privado)
+                while (count($partes) > 1 && ip_proxy_confiavel($partes[count($partes) - 1])) {
+                    array_pop($partes);
+                }
+                // Quando a quantidade de camadas de proxy de borda é conhecida (ex.: TRUSTED_PROXY_HOPS=2 para Cloudflare + LB),
+                // seleciona da direita para a esquerda evitando spoofing de cabeçalhos inseridos pelo cliente.
+                $hops = ip_proxy_hops_configurados();
+                if ($hops > 0) {
+                    $idx = max(0, count($partes) - $hops);
+                    return $partes[$idx];
+                }
+                // Sem contagem explícita de saltos: retorna o IP mais à direita fora da lista de proxies confiáveis.
+                return $partes[count($partes) - 1];
             }
         }
     }
