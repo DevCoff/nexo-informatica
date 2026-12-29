@@ -3,6 +3,7 @@
 // Execução: BASE_URL=http://127.0.0.1:8080 node testes/pwa.mjs
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -224,6 +225,42 @@ try {
   }
   assert.deepEqual(erros, [], 'Erros JS no Chromium: ' + erros.join('; '));
   console.log('7. Responsividade Chromium (6 resoluções + paisagem 844x390, 0 overflow, 0 erros JS) OK');
+
+  // 8b. Atualização real entre duas versões distintas do Service Worker (v1 -> v2) com múltiplas abas abertas
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base + '/#catalogo', { waitUntil: 'networkidle' });
+  const page2 = await ctx.newPage();
+  const errosTab2 = [];
+  page2.on('pageerror', e => errosTab2.push(String(e)));
+  await page2.goto(base + '/#carrinho', { waitUntil: 'networkidle' });
+  assert.equal((await page2.textContent('#itens')).trim(), '1', 'Segunda aba deveria refletir carrinho salvo');
+
+  const swV2 = readFileSync('public/sw.js', 'utf8').replace('nexo-static-v1', 'nexo-static-v2');
+  await ctx.route('**/sw.js', async route => {
+    await route.fulfill({ status: 200, contentType: 'application/javascript; charset=utf-8', headers: { 'Cache-Control': 'no-cache' }, body: swV2 });
+  });
+  await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.update();
+  });
+  await page.waitForFunction(async () => {
+    const ks = await caches.keys();
+    return ks.includes('nexo-static-v2') && !ks.includes('nexo-static-v1');
+  }, { timeout: 15000 });
+  const cacheV2 = await page.evaluate(async () => {
+    const ks = await caches.keys();
+    const c = await caches.open('nexo-static-v2');
+    const urls = (await c.keys()).map(r => new URL(r.url).pathname);
+    return { ks, urls };
+  });
+  assert.ok(cacheV2.ks.includes('nexo-static-v2') && !cacheV2.ks.includes('nexo-static-v1'), 'Cache antigo v1 deveria ser removido após ativação do v2');
+  assert.ok(cacheV2.urls.every(u => !u.endsWith('.php') && u !== '/produtos.json'), 'Cache v2 não pode conter endpoints PHP');
+  await page2.reload({ waitUntil: 'networkidle' });
+  assert.equal((await page2.textContent('#itens')).trim(), '1', 'Carrinho deveria permanecer preservado após atualização v1->v2 com múltiplas abas');
+  assert.deepEqual(errosTab2, [], 'Erros JS na segunda aba: ' + errosTab2.join('; '));
+  await ctx.unroute('**/sw.js');
+  await page2.close();
+  console.log('7b. Atualização real do Service Worker (v1 -> v2) com múltiplas abas e preservação do carrinho OK');
   await ctx.close();
 
   // 9. Versão portátil file:// sem registro de Service Worker
@@ -267,9 +304,52 @@ if (webkit && process.env.SKIP_WEBKIT !== '1') {
       assert.equal(qtd, 50, 'WebKit deveria exibir 50 produtos');
       const ov = await wkPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       assert.equal(ov, false, 'Overflow horizontal no WebKit 390x844');
+
+      // WebKit: autenticação, isolamento na troca de contas e simulação offline/reconexão
+      const wkSuf = Date.now();
+      const wkEmailA = `wk.a.${wkSuf}@exemplo.invalid`;
+      const wkEmailB = `wk.b.${wkSuf}@exemplo.invalid`;
+      const wkSenha = 'SenhaWebKitTeste!2026';
+
+      await wkPage.goto(base + '/#conta');
+      await wkPage.click('#tab-cadastro');
+      await wkPage.fill('#cad-nome', 'Conta WebKit Alfa');
+      await wkPage.fill('#cad-email', wkEmailA);
+      await wkPage.fill('#cad-senha', wkSenha);
+      await wkPage.fill('#cad-confirmacao', wkSenha);
+      await Promise.all([
+        wkPage.waitForResponse(r => r.url().includes('conta.php') && r.status() === 201),
+        wkPage.click('#cad-enviar')
+      ]);
+      await wkPage.waitForSelector('#conta-sair');
+      await Promise.all([
+        wkPage.waitForResponse(r => r.url().includes('conta.php') && r.status() === 200),
+        wkPage.click('#conta-sair')
+      ]);
+      await wkPage.waitForSelector('#tab-cadastro');
+      await wkPage.click('#tab-cadastro');
+      await wkPage.fill('#cad-nome', 'Conta WebKit Beta');
+      await wkPage.fill('#cad-email', wkEmailB);
+      await wkPage.fill('#cad-senha', wkSenha);
+      await wkPage.fill('#cad-confirmacao', wkSenha);
+      await Promise.all([
+        wkPage.waitForResponse(r => r.url().includes('conta.php') && r.status() === 201),
+        wkPage.click('#cad-enviar')
+      ]);
+      await wkPage.waitForSelector('#conta-sair');
+      const wkHtmlB = await wkPage.innerHTML('#conteudo');
+      assert.ok(!wkHtmlB.includes('Conta WebKit Alfa') && !wkHtmlB.includes(wkEmailA), 'WebKit não pode vazar dados da conta A na conta B');
+
+      await wkCtx.setOffline(true);
+      await wkPage.evaluate(() => window.dispatchEvent(new Event('offline')));
+      await wkPage.waitForSelector('#barra-rede:not([hidden])');
+      await wkCtx.setOffline(false);
+      await wkPage.evaluate(() => window.dispatchEvent(new Event('online')));
+      await wkPage.waitForFunction(() => document.querySelector('#barra-rede')?.hidden === true, { timeout: 10000 });
+
       assert.deepEqual(wkErros, [], 'Erros JS no WebKit: ' + wkErros.join('; '));
       await wkCtx.close();
-      console.log('9. Validação WebKit (390x844, 50 produtos, menu, 0 overflow, 0 erros JS) OK');
+      console.log('9. Validação WebKit (390x844, auth, troca de contas, offline/reconexão, 0 overflow, 0 erros JS) OK');
     } finally {
       await wkBrowser.close();
     }
