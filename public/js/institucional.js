@@ -194,7 +194,7 @@
       <div class="bloco-texto">
         <h2>Correção e exclusão de dados</h2>
         <p>Clientes autenticados podem alterar nome, e-mail, senha e endereços diretamente na página <a href="#conta">Minha conta</a>, bem como solicitar a exclusão definitiva da própria conta mediante confirmação explícita e validação de senha. Ao excluir a conta, o cadastro, os endereços e os favoritos vinculados são removidos e o endereço exibido em eventuais pedidos simulados anteriores é anonimizado.</p>
-        <p>Para dúvidas ou solicitações adicionais relacionadas a mensagens enviadas pelo formulário, utilize a página <a href="#contato">Fale conosco</a> informando o número de protocolo.</p>
+        <p>Mensagens enviadas pelo formulário público de contato não são removidas automaticamente apenas por coincidência de e-mail, evitando exclusões indevidas por terceiros. Para solicitar revisão ou remoção de uma mensagem específica, utilize a página <a href="#contato">Fale conosco</a> informando o número de protocolo. Cópias técnicas de backup seguem retenção temporária controlada e são substituídas conforme a rotação periódica do ambiente.</p>
       </div>
 
       <div class="acoes-rodape">

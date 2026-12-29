@@ -13,6 +13,7 @@
     csrf: ''
   };
 
+  const CHAVE_LOGOUT_PENDENTE = 'nexo-logout-pendente';
   let abaAtiva = 'login';
   let ocupada = false;
   let logoutPendente = false;
@@ -20,6 +21,25 @@
   let canalSessao = null;
   let callbackSyncLogout = null;
   let syncIniciada = false;
+
+  function lerFlagLogoutPendente() {
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem(CHAVE_LOGOUT_PENDENTE) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function definirFlagLogoutPendente(ativo) {
+    logoutPendente = Boolean(ativo);
+    try {
+      if (typeof localStorage === 'undefined') return;
+      if (logoutPendente) localStorage.setItem(CHAVE_LOGOUT_PENDENTE, '1');
+      else localStorage.removeItem(CHAVE_LOGOUT_PENDENTE);
+    } catch {}
+  }
+
+  logoutPendente = lerFlagLogoutPendente();
 
   function limparEstadoLocal(motivo) {
     sessao.autenticado = false;
@@ -43,11 +63,54 @@
   }
 
   function processarEventoAba(dados) {
-    if (!dados || dados.tipo !== 'logout') return;
-    if (!sessao.autenticado && !logoutPendente) return;
-    logoutPendente = false;
-    limparEstadoLocal({ tipo: 'aviso', texto: 'Sua sessão foi encerrada em outra aba.' });
-    callbackSyncLogout?.();
+    if (!dados || (dados.tipo !== 'logout' && dados.tipo !== 'logout_pendente')) return;
+    const pendente = dados.tipo === 'logout_pendente' || lerFlagLogoutPendente();
+    const estavaAutenticado = sessao.autenticado;
+    if (!estavaAutenticado && !logoutPendente && !pendente && dados.tipo !== 'logout') return;
+    logoutPendente = pendente;
+    limparEstadoLocal({
+      tipo: 'aviso',
+      texto: pendente
+        ? 'Encerramento no servidor pendente em outra aba. A área privada foi bloqueada neste navegador.'
+        : 'Sua sessão foi encerrada em outra aba.'
+    });
+    if (!pendente && typeof fetch === 'function') {
+      fetch('conta.php', { credentials: 'same-origin', cache: 'no-store' })
+        .then(r => (r.ok ? r.json() : null))
+        .then(d => { if (d?.csrf) sessao.csrf = String(d.csrf); })
+        .catch(() => {});
+    }
+    if (estavaAutenticado || pendente) callbackSyncLogout?.();
+  }
+
+  async function concluirLogoutPendenteNoServidor() {
+    if (!lerFlagLogoutPendente() && !logoutPendente) return false;
+    try {
+      const resGet = await fetch('conta.php', { credentials: 'same-origin', cache: 'no-store' });
+      if (!resGet.ok) return false;
+      const dadosGet = await resGet.json();
+      sessao.carregada = true;
+      sessao.bancoDisponivel = Boolean(dadosGet.banco_disponivel);
+      if (dadosGet?.csrf) sessao.csrf = String(dadosGet.csrf);
+
+      if (!dadosGet?.autenticado) {
+        definirFlagLogoutPendente(false);
+        limparEstadoLocal({ tipo: 'sucesso', texto: 'Sessão encerrada com confirmação do servidor.' });
+        notificarAbas('logout');
+        return true;
+      }
+
+      const { status, dados } = await requisicao('conta.php', { acao: 'logout' });
+      if (status === 200 && dados?.ok) {
+        definirFlagLogoutPendente(false);
+        limparEstadoLocal({ tipo: 'sucesso', texto: 'Sessão encerrada com confirmação do servidor.' });
+        notificarAbas('logout');
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
   }
 
   function iniciarSincronizacaoAbas(aoReceberLogout) {
@@ -62,10 +125,26 @@
     } catch {}
     if (typeof root.addEventListener === 'function') {
       root.addEventListener('storage', e => {
+        if (e.key === CHAVE_LOGOUT_PENDENTE) {
+          if (e.newValue === '1') {
+            processarEventoAba({ tipo: 'logout_pendente' });
+          } else if (logoutPendente) {
+            logoutPendente = false;
+            avisoSessao = { tipo: 'sucesso', texto: 'Sessão encerrada com confirmação do servidor.' };
+            callbackSyncLogout?.();
+          }
+          return;
+        }
         if (e.key !== 'nexo-sessao-evt' || !e.newValue) return;
         try {
           processarEventoAba(JSON.parse(e.newValue));
         } catch {}
+      });
+      root.addEventListener('online', async () => {
+        if (lerFlagLogoutPendente() || logoutPendente) {
+          const ok = await concluirLogoutPendenteNoServidor();
+          if (ok) callbackSyncLogout?.();
+        }
       });
     }
   }
@@ -94,8 +173,18 @@
       sessao.csrf = '';
       return { autenticado: false, usuario: null, favoritos: [], bancoDisponivel: false };
     }
+    if (lerFlagLogoutPendente()) {
+      logoutPendente = true;
+      limparEstadoLocal({
+        tipo: 'aviso',
+        texto: 'Encerramento da sessão no servidor ainda pendente. A área privada permanece bloqueada neste navegador até confirmação.'
+      });
+      await concluirLogoutPendenteNoServidor();
+      sessao.carregada = true;
+      return { autenticado: false, usuario: null, favoritos: [], bancoDisponivel: sessao.bancoDisponivel || true };
+    }
     try {
-      const res = await fetch('conta.php', { credentials: 'same-origin' });
+      const res = await fetch('conta.php', { credentials: 'same-origin', cache: 'no-store' });
       if (!res.ok) throw Error();
       const dados = await res.json();
       sessao.carregada = true;
@@ -106,7 +195,7 @@
       if (dados.sessao_expirada) {
         avisoSessao = { tipo: 'aviso', texto: dados.mensagem || 'Sua sessão expirou por inatividade. Entre novamente.' };
       } else if (sessao.autenticado) {
-        logoutPendente = false;
+        definirFlagLogoutPendente(false);
       }
       return {
         autenticado: sessao.autenticado,
@@ -167,7 +256,7 @@
       </section>`;
     }
 
-    if (sessao.carregada && !sessao.bancoDisponivel) {
+    if (sessao.carregada && !sessao.bancoDisponivel && !logoutPendente) {
       return `<section class="painel institucional">
         <small>Conta</small>
         <h1>Minha conta</h1>
@@ -380,7 +469,7 @@
           if (status === 200 && dados?.ok && dados.usuario) {
             sessao.autenticado = true;
             sessao.usuario = dados.usuario;
-            logoutPendente = false;
+            definirFlagLogoutPendente(false);
             avisoSessao = { tipo: '', texto: '' };
             hooks.aoEntrar(Array.isArray(dados.favoritos) ? dados.favoritos : []);
             hooks.reRender();
@@ -438,7 +527,7 @@
           if (status === 201 && dados?.ok && dados.usuario) {
             sessao.autenticado = true;
             sessao.usuario = dados.usuario;
-            logoutPendente = false;
+            definirFlagLogoutPendente(false);
             avisoSessao = { tipo: '', texto: '' };
             hooks.aoEntrar(Array.isArray(dados.favoritos) ? dados.favoritos : []);
             hooks.reRender();
@@ -481,17 +570,17 @@
         } finally {
           ocupada = false;
           if (confirmado) {
-            logoutPendente = false;
+            definirFlagLogoutPendente(false);
             limparEstadoLocal({ tipo: '', texto: '' });
             notificarAbas('logout');
             hooks.aoSair(true);
           } else {
-            logoutPendente = true;
+            definirFlagLogoutPendente(true);
             limparEstadoLocal({
               tipo: 'aviso',
               texto: erroMsg || 'Encerramento no servidor pendente. A área privada foi bloqueada neste navegador.'
             });
-            notificarAbas('logout');
+            notificarAbas('logout_pendente');
             hooks.aoSair(false);
           }
           hooks.reRender();
@@ -507,32 +596,15 @@
         btnRetentarLogout.disabled = true;
         btnRetentarLogout.textContent = 'Encerrando...';
         try {
-          let { status, dados } = await requisicao('conta.php', { acao: 'logout' });
-          if (status === 403) {
-            const st = await carregarSessao();
-            if (!st.autenticado) {
-              status = 200;
-              dados = { ok: true };
-            } else {
-              ({ status, dados } = await requisicao('conta.php', { acao: 'logout' }));
-            }
-          }
-          if (status === 200 && dados?.ok) {
-            logoutPendente = false;
-            limparEstadoLocal({ tipo: 'sucesso', texto: 'Sessão encerrada com confirmação do servidor.' });
-            notificarAbas('logout');
+          const ok = await concluirLogoutPendenteNoServidor();
+          if (ok) {
             hooks.aoSair(true);
           } else {
             avisoSessao = {
               tipo: 'aviso',
-              texto: dados?.mensagem || 'Ainda não foi possível confirmar o encerramento no servidor.'
+              texto: 'Conexão ainda indisponível. A área privada segue bloqueada neste navegador.'
             };
           }
-        } catch {
-          avisoSessao = {
-            tipo: 'aviso',
-            texto: 'Conexão ainda indisponível. A área privada segue bloqueada neste navegador.'
-          };
         } finally {
           ocupada = false;
           hooks.reRender();
@@ -675,7 +747,7 @@
             senha_atual
           });
           if (status === 200 && dados?.ok) {
-            logoutPendente = false;
+            definirFlagLogoutPendente(false);
             limparEstadoLocal({
               tipo: 'sucesso',
               texto: dados.mensagem || 'Sua conta foi excluída e seus dados pessoais vinculados foram removidos.'
@@ -723,6 +795,10 @@
     if (token) sessao.csrf = String(token);
   }
 
+  function estaLogoutPendente() {
+    return logoutPendente || lerFlagLogoutPendente();
+  }
+
   root.NexoConta = {
     carregarSessao,
     alternarFavoritoRemoto,
@@ -732,6 +808,7 @@
     csrf,
     definirCsrf,
     limparEstadoLocal,
-    iniciarSincronizacaoAbas
+    iniciarSincronizacaoAbas,
+    estaLogoutPendente
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -613,6 +613,16 @@
       return;
     }
 
+    if (root.NexoConta?.estaLogoutPendente?.()) {
+      limparEstado();
+      container.innerHTML = renderBloqueado(
+        'Encerramento de sessão pendente',
+        'A área administrativa está bloqueada até a confirmação do encerramento de sessão no servidor.',
+        true
+      );
+      return;
+    }
+
     container.innerHTML = '<section class="painel"><p>Verificando acesso administrativo...</p></section>';
     const acesso = await carregarDados();
     if (acesso.acesso !== 200) {
