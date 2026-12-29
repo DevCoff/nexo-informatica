@@ -181,6 +181,195 @@ final class AdminRepositorio
         return $this->buscarProdutoPorId($id);
     }
 
+    public function listarClientes(array $filtros): array
+    {
+        $condicoes = ["u.papel = 'cliente'"];
+        $params = [];
+
+        $busca = trim((string) ($filtros['q'] ?? ''));
+        if ($busca !== '') {
+            $termo = '%' . self::minusculo($busca) . '%';
+            $condicoes[] = '(LOWER(u.nome) LIKE :q1 OR LOWER(u.email) LIKE :q2)';
+            $params[':q1'] = $termo;
+            $params[':q2'] = $termo;
+        }
+
+        $situacao = (string) ($filtros['situacao'] ?? 'todos');
+        if ($situacao === 'ativos') {
+            $condicoes[] = 'u.ativo = 1';
+        } elseif ($situacao === 'inativos') {
+            $condicoes[] = 'u.ativo = 0';
+        }
+
+        $where = 'WHERE ' . implode(' AND ', $condicoes);
+        $porPagina = max(1, min(50, (int) ($filtros['por_pagina'] ?? 12)));
+        $pagina = max(1, (int) ($filtros['pagina'] ?? 1));
+
+        $stmtTotal = $this->db->prepare("SELECT COUNT(*) FROM usuarios u $where");
+        $stmtTotal->execute($params);
+        $total = (int) $stmtTotal->fetchColumn();
+
+        $totalPaginas = max(1, (int) ceil($total / $porPagina));
+        $pagina = min($pagina, $totalPaginas);
+        $offset = ($pagina - 1) * $porPagina;
+
+        $sql = "SELECT u.id, u.nome, u.email, u.ativo, u.criado_em,
+                       (SELECT COUNT(*) FROM pedidos p WHERE p.usuario_id = u.id) AS total_pedidos
+                FROM usuarios u
+                $where
+                ORDER BY u.criado_em DESC, u.id DESC
+                LIMIT $porPagina OFFSET $offset";
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        $itens = array_map(static fn (array $c): array => [
+            'id' => (int) $c['id'],
+            'nome' => (string) $c['nome'],
+            'email' => (string) $c['email'],
+            'ativo' => (int) $c['ativo'],
+            'criado_em' => (string) $c['criado_em'],
+            'total_pedidos' => (int) $c['total_pedidos'],
+        ], $stmt->fetchAll());
+
+        return [
+            'itens' => $itens,
+            'total' => $total,
+            'pagina' => $pagina,
+            'total_paginas' => $totalPaginas,
+            'por_pagina' => $porPagina,
+        ];
+    }
+
+    public function buscarClienteSeguro(int $clienteId): ?array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT id, nome, email, ativo, criado_em
+             FROM usuarios
+             WHERE id = :id AND papel = 'cliente'
+             LIMIT 1"
+        );
+        $stmt->execute([':id' => $clienteId]);
+        $c = $stmt->fetch();
+        if ($c === false) {
+            return null;
+        }
+        return [
+            'id' => (int) $c['id'],
+            'nome' => (string) $c['nome'],
+            'email' => (string) $c['email'],
+            'ativo' => (int) $c['ativo'],
+            'criado_em' => (string) $c['criado_em'],
+        ];
+    }
+
+    public function listarPedidosCliente(int $clienteId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id, codigo, status, total_centavos, criado_em
+             FROM pedidos
+             WHERE usuario_id = :usuario_id
+             ORDER BY criado_em DESC, id DESC
+             LIMIT 20'
+        );
+        $stmt->execute([':usuario_id' => $clienteId]);
+        return array_map(static fn (array $p): array => [
+            'id' => (int) $p['id'],
+            'codigo' => (string) $p['codigo'],
+            'status' => (string) $p['status'],
+            'total_centavos' => (int) $p['total_centavos'],
+            'criado_em' => (string) $p['criado_em'],
+        ], $stmt->fetchAll());
+    }
+
+    public function listarContatos(array $filtros): array
+    {
+        $condicoes = [];
+        $params = [];
+
+        $busca = trim((string) ($filtros['q'] ?? ''));
+        if ($busca !== '') {
+            $termo = '%' . self::minusculo($busca) . '%';
+            $condicoes[] = '(LOWER(protocolo) LIKE :q1 OR LOWER(nome) LIKE :q2 OR LOWER(assunto) LIKE :q3)';
+            $params[':q1'] = $termo;
+            $params[':q2'] = $termo;
+            $params[':q3'] = $termo;
+        }
+
+        $situacao = (string) ($filtros['situacao'] ?? 'todos');
+        if (in_array($situacao, ['recebido', 'em_atendimento', 'respondido', 'arquivado'], true)) {
+            $condicoes[] = 'situacao = :situacao';
+            $params[':situacao'] = $situacao;
+        }
+
+        $where = $condicoes !== [] ? 'WHERE ' . implode(' AND ', $condicoes) : '';
+        $porPagina = max(1, min(50, (int) ($filtros['por_pagina'] ?? 10)));
+        $pagina = max(1, (int) ($filtros['pagina'] ?? 1));
+
+        $stmtTotal = $this->db->prepare("SELECT COUNT(*) FROM contatos $where");
+        $stmtTotal->execute($params);
+        $total = (int) $stmtTotal->fetchColumn();
+
+        $totalPaginas = max(1, (int) ceil($total / $porPagina));
+        $pagina = min($pagina, $totalPaginas);
+        $offset = ($pagina - 1) * $porPagina;
+
+        $sql = "SELECT id, protocolo, nome, email, assunto, mensagem, situacao, criado_em, atualizado_em
+                FROM contatos
+                $where
+                ORDER BY criado_em DESC, id DESC
+                LIMIT $porPagina OFFSET $offset";
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        $itens = array_map([$this, 'normalizarContato'], $stmt->fetchAll());
+
+        return [
+            'itens' => $itens,
+            'total' => $total,
+            'pagina' => $pagina,
+            'total_paginas' => $totalPaginas,
+            'por_pagina' => $porPagina,
+        ];
+    }
+
+    public function buscarContatoPorId(int $id): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id, protocolo, nome, email, assunto, mensagem, situacao, criado_em, atualizado_em
+             FROM contatos
+             WHERE id = :id
+             LIMIT 1'
+        );
+        $stmt->execute([':id' => $id]);
+        $item = $stmt->fetch();
+        return $item !== false ? $this->normalizarContato($item) : null;
+    }
+
+    public function atualizarSituacaoContato(int $id, string $situacao): ?array
+    {
+        $stmt = $this->db->prepare('UPDATE contatos SET situacao = :situacao WHERE id = :id');
+        $stmt->execute([':situacao' => $situacao, ':id' => $id]);
+        return $this->buscarContatoPorId($id);
+    }
+
+    private function normalizarContato(array $c): array
+    {
+        return [
+            'id' => (int) $c['id'],
+            'protocolo' => (string) $c['protocolo'],
+            'nome' => (string) $c['nome'],
+            'email' => (string) $c['email'],
+            'assunto' => (string) $c['assunto'],
+            'mensagem' => (string) $c['mensagem'],
+            'situacao' => (string) $c['situacao'],
+            'criado_em' => (string) $c['criado_em'],
+            'atualizado_em' => (string) $c['atualizado_em'],
+        ];
+    }
+
+    private static function minusculo(string $texto): string
+    {
+        return function_exists('mb_strtolower') ? mb_strtolower($texto, 'UTF-8') : strtolower($texto);
+    }
+
     private function normalizarProduto(array $item): array
     {
         return [
