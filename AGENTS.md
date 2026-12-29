@@ -20,7 +20,7 @@ Guia objetivo para desenvolvedores humanos e assistentes de IA trabalharem no pr
 - `public/js/comum/`: utilitários compartilhados (`formato.js`, `http.js`, `formulario.js`).
 - `public/js/institucional.js`: páginas `#sobre`, `#faq` e `#privacidade`.
 - `public/js/contato.js`: formulário `#contato` com validação local e envio para `public/contato.php`.
-- `public/js/conta.js`: sessão, login/cadastro/perfil/senha/exclusão de conta, sincronização entre abas e logout pendente.
+- `public/js/conta/`: área de conta modularizada (`sessao.js`, `autenticacao.js`, `perfil.js`, `seguranca.js`, `index.js`) expondo `window.NexoConta`.
 - `public/js/pedidos.js`: endereços, checkout simulado com idempotência e histórico `#pedidos`.
 - `public/js/admin.js`: dashboard, produtos, pedidos, clientes, atendimento e reautenticação administrativa.
 - `public/js/pwa.js`: barra de rede, instalação progressiva e registro do Service Worker.
