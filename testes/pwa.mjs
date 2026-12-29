@@ -2,6 +2,7 @@
 // desempenho básico (CLS/lazy), responsividade (6 resoluções + paisagem), WebKit e versão portátil.
 // Execução: BASE_URL=http://127.0.0.1:8080 node testes/pwa.mjs
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -225,43 +226,83 @@ try {
   }
   assert.deepEqual(erros, [], 'Erros JS no Chromium: ' + erros.join('; '));
   console.log('7. Responsividade Chromium (6 resoluções + paisagem 844x390, 0 overflow, 0 erros JS) OK');
-
-  // 8b. Atualização real entre duas versões distintas do Service Worker (v1 -> v2) com múltiplas abas abertas
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(base + '/#catalogo', { waitUntil: 'networkidle' });
-  const page2 = await ctx.newPage();
-  const errosTab2 = [];
-  page2.on('pageerror', e => errosTab2.push(String(e)));
-  await page2.goto(base + '/#carrinho', { waitUntil: 'networkidle' });
-  assert.equal((await page2.textContent('#itens')).trim(), '1', 'Segunda aba deveria refletir carrinho salvo');
-
-  const swV2 = readFileSync('public/sw.js', 'utf8').replace('nexo-static-v1', 'nexo-static-v2');
-  await ctx.route('**/sw.js', async route => {
-    await route.fulfill({ status: 200, contentType: 'application/javascript; charset=utf-8', headers: { 'Cache-Control': 'no-cache' }, body: swV2 });
-  });
-  await page.evaluate(async () => {
-    const reg = await navigator.serviceWorker.ready;
-    await reg.update();
-  });
-  await page.waitForFunction(async () => {
-    const ks = await caches.keys();
-    return ks.includes('nexo-static-v2') && !ks.includes('nexo-static-v1');
-  }, { timeout: 15000 });
-  const cacheV2 = await page.evaluate(async () => {
-    const ks = await caches.keys();
-    const c = await caches.open('nexo-static-v2');
-    const urls = (await c.keys()).map(r => new URL(r.url).pathname);
-    return { ks, urls };
-  });
-  assert.ok(cacheV2.ks.includes('nexo-static-v2') && !cacheV2.ks.includes('nexo-static-v1'), 'Cache antigo v1 deveria ser removido após ativação do v2');
-  assert.ok(cacheV2.urls.every(u => !u.endsWith('.php') && u !== '/produtos.json'), 'Cache v2 não pode conter endpoints PHP');
-  await page2.reload({ waitUntil: 'networkidle' });
-  assert.equal((await page2.textContent('#itens')).trim(), '1', 'Carrinho deveria permanecer preservado após atualização v1->v2 com múltiplas abas');
-  assert.deepEqual(errosTab2, [], 'Erros JS na segunda aba: ' + errosTab2.join('; '));
-  await ctx.unroute('**/sw.js');
-  await page2.close();
-  console.log('7b. Atualização real do Service Worker (v1 -> v2) com múltiplas abas e preservação do carrinho OK');
   await ctx.close();
+
+  // 7b. Atualização real entre duas versões distintas do Service Worker (v1 -> v2) em servidor isolado com 2 abas
+  let versaoSw = 1;
+  const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
+  const srvSw = http.createServer((req, res) => {
+    const reqPath = new URL(req.url, 'http://127.0.0.1').pathname;
+    const rel = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
+    const arq = path.resolve('public', rel);
+    if (!arq.startsWith(path.resolve('public'))) { res.writeHead(403); res.end(); return; }
+    try {
+      let body = readFileSync(arq);
+      const ext = path.extname(arq);
+      const headers = { 'Content-Type': mime[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache' };
+      if (rel === 'sw.js' && versaoSw === 2) {
+        body = Buffer.from(body.toString('utf8').replace('nexo-static-v1', 'nexo-static-v2'));
+      }
+      if (rel === 'estilo.css' && versaoSw === 2) {
+        body = Buffer.from(body.toString('utf8') + '\n/* nexo-sw-v2-marker */\n');
+      }
+      res.writeHead(200, headers);
+      res.end(body);
+    } catch {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise(r => srvSw.listen(0, '127.0.0.1', r));
+  const urlSw = `http://127.0.0.1:${srvSw.address().port}`;
+  try {
+    const ctxSw = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const tab1 = await ctxSw.newPage();
+    const tab2 = await ctxSw.newPage();
+    const errosSw = [];
+    tab1.on('pageerror', e => errosSw.push(String(e)));
+    tab2.on('pageerror', e => errosSw.push(String(e)));
+
+    await tab1.goto(urlSw + '/#catalogo', { waitUntil: 'networkidle' });
+    await tab1.waitForSelector('[data-add="2"]');
+    await tab1.click('[data-add="2"]');
+    await tab1.evaluate(() => navigator.serviceWorker.ready);
+    await tab2.goto(urlSw + '/#carrinho', { waitUntil: 'networkidle' });
+    assert.equal((await tab2.textContent('#itens')).trim(), '1', 'Segunda aba deveria refletir carrinho salvo');
+    const chavesV1 = await tab1.evaluate(() => caches.keys());
+    assert.ok(chavesV1.includes('nexo-static-v1'), 'Cache v1 deveria existir inicialmente');
+
+    // Publica v2 do Service Worker e recurso atualizado no servidor isolado
+    versaoSw = 2;
+    await tab1.evaluate(async () => {
+      const reg = await navigator.serviceWorker.ready;
+      await reg.update();
+    });
+    let atualizado = false;
+    for (let i = 0; i < 40; i++) {
+      const ks = await tab1.evaluate(() => caches.keys());
+      if (ks.includes('nexo-static-v2') && !ks.includes('nexo-static-v1')) { atualizado = true; break; }
+      await tab1.waitForTimeout(250);
+    }
+    assert.equal(atualizado, true, 'Cache antigo v1 deveria ser substituído pelo v2');
+
+    const detalhesV2 = await tab1.evaluate(async () => {
+      const c = await caches.open('nexo-static-v2');
+      const urls = (await c.keys()).map(r => new URL(r.url).pathname);
+      const cssResp = await c.match('/estilo.css');
+      const cssTxt = cssResp ? await cssResp.text() : '';
+      return { urls, temMarcadorV2: cssTxt.includes('nexo-sw-v2-marker') };
+    });
+    assert.equal(detalhesV2.temMarcadorV2, true, 'Recurso antigo (estilo.css) deveria ser substituído pela v2 no cache');
+    assert.ok(detalhesV2.urls.every(u => !u.endsWith('.php') && u !== '/produtos.json'), 'Cache v2 não pode conter endpoints PHP ou produtos.json');
+    await tab2.reload({ waitUntil: 'networkidle' });
+    assert.equal((await tab2.textContent('#itens')).trim(), '1', 'Carrinho deveria permanecer preservado nas duas abas após atualização v1->v2');
+    assert.deepEqual(errosSw, [], 'Erros JS na atualização SW: ' + errosSw.join('; '));
+    await ctxSw.close();
+    console.log('7b. Atualização real do Service Worker (v1 -> v2) com substituição de recurso, 2 abas e preservação do carrinho OK');
+  } finally {
+    await new Promise(r => srvSw.close(r));
+  }
 
   // 9. Versão portátil file:// sem registro de Service Worker
   const ctxPort = await browser.newContext({ viewport: { width: 390, height: 844 } });
