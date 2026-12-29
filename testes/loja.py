@@ -52,14 +52,51 @@ try:
             if os.environ.get('PREVIEW') and width in (390, 1366):
                 page.screenshot(path=f'/tmp/n{width}.png')
 
-            # Menu hambúrguer: abrir, fechar com Escape e navegar por categoria
+            # Menu hambúrguer: abrir, fechar com Escape e navegar por páginas institucionais
             acionar('#abrir')
             page.wait_for_selector('#menu[open]')
             assert page.get_attribute('#abrir', 'aria-expanded') == 'true'
             page.keyboard.press('Escape')
             page.wait_for_selector('#menu', state='hidden')
-            assert page.get_attribute('#abrir', 'aria-expanded') == 'false'
+            page.wait_for_selector('#abrir[aria-expanded="false"]')
 
+            # Sobre nós
+            acionar('#abrir')
+            acionar('#menu a[href="#sobre"]')
+            page.wait_for_selector('h1:text-is("Sobre a Nexo Informática")')
+            conferir_largura()
+
+            # FAQ: expandir e recolher item nativo details/summary
+            acionar('#abrir')
+            acionar('#menu a[href="#faq"]')
+            page.wait_for_selector('h1:text-is("Perguntas frequentes")')
+            primeiro_faq = page.locator('.faq-item').first
+            assert primeiro_faq.get_attribute('open') is None
+            acionar('.faq-item summary >> nth=0')
+            assert primeiro_faq.get_attribute('open') is not None
+            acionar('.faq-item summary >> nth=0')
+            assert primeiro_faq.get_attribute('open') is None
+            conferir_largura()
+
+            # Botão voltar do navegador (#faq -> #sobre)
+            page.go_back()
+            page.wait_for_selector('h1:text-is("Sobre a Nexo Informática")')
+
+            # Página de contato: validação de campos inválidos e preservação de dados
+            acionar('#abrir')
+            acionar('#menu a[href="#contato"]')
+            page.wait_for_selector('#form-contato')
+            page.fill('#contato-nome', 'A')
+            page.fill('#contato-email', 'invalido')
+            page.fill('#contato-assunto', 'Oi')
+            page.fill('#contato-mensagem', 'curta')
+            acionar('#contato-enviar')
+            assert page.locator('#erro-nome').inner_text() != ''
+            assert page.locator('#erro-email').inner_text() != ''
+            assert page.input_value('#contato-nome') == 'A'
+            conferir_largura()
+
+            # Navegar para categoria Componentes pelo menu
             acionar('#abrir')
             acionar('#atalhos [data-cat="Componentes"]')
             page.wait_for_selector('#menu', state='hidden')
@@ -81,23 +118,24 @@ try:
             page.keyboard.press('Enter')
             assert page.evaluate('document.activeElement !== document.querySelector("#busca")')
 
-            # Favoritos, modal de detalhes e fechamento por backdrop
-            acionar('.fav')
-            acionar('nav a[href="#salvos"]')
-            page.wait_for_selector('h1.titulo')
+            # Modal de detalhes: especificações, favoritos no modal, seletor de quantidade e limite de estoque
             acionar('.foto')
             page.wait_for_selector('#detalhe[open]')
-            caixa = page.locator('#detalhe').bounding_box()
-            if caixa and caixa['y'] > 20:
-                page.mouse.click(caixa['x'] + 10, 10)
-                page.wait_for_selector('#detalhe', state='hidden')
-                acionar('.foto')
-                page.wait_for_selector('#detalhe[open]')
+            assert page.locator('.detalhe-specs li').count() >= 3
+            acionar('#detalhe [data-fav]')
+            assert page.get_attribute('#detalhe [data-fav]', 'aria-pressed') == 'true'
+            acionar('#detalhe [data-modal-qtd="1"]')
+            assert page.inner_text('#modal-qtd') == '2'
+            acionar('#detalhe [data-add]')
+            page.wait_for_selector('#detalhe', state='hidden')
+
+            # Favoritos sincronizados
+            acionar('nav a[href="#salvos"]')
+            page.wait_for_selector('h1.titulo')
+            assert page.locator('.card').count() == 1
 
             # Carrinho, persistência local e controle de estoque (T68 tem estoque = 4)
-            acionar('#detalhe [data-add]')
             acionar('nav a[href="#carrinho"]')
-            acionar('[data-add]')
             page.reload()
             page.wait_for_selector('.total')
             assert '499,80' in page.inner_text('.total')
