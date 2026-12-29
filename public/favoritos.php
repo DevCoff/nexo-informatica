@@ -17,18 +17,27 @@ function responder_fav(int $status, array $corpo): never
 
 sessao_iniciar();
 $metodo = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-$usuarioId = sessao_usuario_id();
-
-if ($usuarioId === null) {
-    responder_fav(401, ['ok' => false, 'mensagem' => 'Entre na sua conta para sincronizar favoritos.']);
-}
 
 if (!banco_configurado()) {
     responder_fav(503, ['ok' => false, 'indisponivel' => true, 'mensagem' => 'Banco de dados indisponível.']);
 }
 
 try {
-    $repo = new FavoritoRepositorio(conectar());
+    $db = conectar();
+    $tinhaSessao = sessao_usuario_id() !== null;
+    $usuarioAtivo = sessao_validar_usuario($db);
+    if ($usuarioAtivo === null) {
+        responder_fav(401, [
+            'ok' => false,
+            'sessao_expirada' => $tinhaSessao,
+            'csrf' => sessao_csrf(),
+            'mensagem' => $tinhaSessao
+                ? 'Sessão expirada ou encerrada. Entre novamente para sincronizar favoritos.'
+                : 'Entre na sua conta para sincronizar favoritos.',
+        ]);
+    }
+    $usuarioId = (int) $usuarioAtivo['id'];
+    $repo = new FavoritoRepositorio($db);
 
     if ($metodo === 'GET') {
         responder_fav(200, [

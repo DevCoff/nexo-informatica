@@ -28,6 +28,11 @@ if (!banco_configurado()) {
 
 try {
     $db = conectar();
+    $usuarioAtivo = sessao_validar_usuario($db);
+    if ($usuarioAtivo === null) {
+        responder_pedidos(401, ['ok' => false, 'sessao_expirada' => true, 'mensagem' => 'Sessão expirada ou encerrada. Entre novamente para acessar seus pedidos.']);
+    }
+    $usuarioId = (int) $usuarioAtivo['id'];
     $servico = new PedidoServico(new PedidoRepositorio($db), new EnderecoRepositorio($db));
 
     if ($metodo === 'GET') {

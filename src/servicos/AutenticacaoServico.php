@@ -61,6 +61,7 @@ final class AutenticacaoServico
         return [
             'status' => 201,
             'usuario' => self::dadosPublicos($criado),
+            'sessao_versao' => (int) ($criado['sessao_versao'] ?? 1),
         ];
     }
 
@@ -83,9 +84,14 @@ final class AutenticacaoServico
             return ['status' => 401, 'corpo' => ['ok' => false, 'mensagem' => 'E-mail ou senha inválidos.']];
         }
 
+        if (password_needs_rehash($usuario['senha_hash'], PASSWORD_DEFAULT)) {
+            $this->usuarios->rehashSenha($usuario['id'], password_hash($senha, PASSWORD_DEFAULT));
+        }
+
         return [
             'status' => 200,
             'usuario' => self::dadosPublicos($usuario),
+            'sessao_versao' => (int) ($usuario['sessao_versao'] ?? 1),
         ];
     }
 
@@ -160,8 +166,60 @@ final class AutenticacaoServico
             ];
         }
 
-        $this->usuarios->atualizarSenha($usuarioId, password_hash($nova, PASSWORD_DEFAULT));
-        return ['status' => 200, 'corpo' => ['ok' => true, 'mensagem' => 'Senha atualizada com sucesso.']];
+        $novaVersao = $this->usuarios->atualizarSenha($usuarioId, password_hash($nova, PASSWORD_DEFAULT));
+        return [
+            'status' => 200,
+            'sessao_versao' => $novaVersao,
+            'corpo' => ['ok' => true, 'mensagem' => 'Senha atualizada com sucesso. Outras sessões anteriores foram encerradas.'],
+        ];
+    }
+
+    public function excluirConta(int $usuarioId, array $entrada): array
+    {
+        $senhaAtual = is_string($entrada['senha_atual'] ?? null) ? $entrada['senha_atual'] : '';
+        $confirmacao = is_string($entrada['confirmacao_texto'] ?? null) ? strtoupper(trim($entrada['confirmacao_texto'])) : '';
+        $erros = [];
+
+        if ($confirmacao !== 'EXCLUIR') {
+            $erros['confirmacao_texto'] = 'Digite EXCLUIR para confirmar a remoção definitiva da conta.';
+        }
+        if ($senhaAtual === '') {
+            $erros['senha_atual'] = 'Informe sua senha atual para confirmar a exclusão.';
+        }
+        if ($erros !== []) {
+            return ['status' => 422, 'corpo' => ['ok' => false, 'mensagem' => 'Revise os campos de confirmação.', 'erros' => $erros]];
+        }
+
+        $usuario = $this->usuarios->buscarPorId($usuarioId);
+        if ($usuario === null || (int) $usuario['ativo'] !== 1) {
+            return ['status' => 401, 'corpo' => ['ok' => false, 'mensagem' => 'Sessão inválida.']];
+        }
+        if ($usuario['papel'] !== 'cliente') {
+            return ['status' => 403, 'corpo' => ['ok' => false, 'mensagem' => 'Contas administrativas não podem ser excluídas pela interface comum.']];
+        }
+        if (!password_verify($senhaAtual, $usuario['senha_hash'])) {
+            return [
+                'status' => 422,
+                'corpo' => [
+                    'ok' => false,
+                    'mensagem' => 'A senha informada não confere.',
+                    'erros' => ['senha_atual' => 'Senha atual incorreta.'],
+                ],
+            ];
+        }
+
+        if (!$this->usuarios->excluirClienteAtomico($usuarioId)) {
+            return ['status' => 409, 'corpo' => ['ok' => false, 'mensagem' => 'Não foi possível excluir esta conta.']];
+        }
+
+        return [
+            'status' => 200,
+            'corpo' => [
+                'ok' => true,
+                'conta_excluida' => true,
+                'mensagem' => 'Sua conta e seus dados pessoais vinculados foram excluídos com sucesso.',
+            ],
+        ];
     }
 
     private function validarDadosCadastro(array $entrada): array
