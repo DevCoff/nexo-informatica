@@ -108,11 +108,11 @@ function gerarPng(tamanho, margem, raioRelativo) {
   ]);
 }
 
-mkdirSync('public/icons', { recursive: true });
-writeFileSync('public/icons/icon-192.png', gerarPng(192, 0.21, 0.22));
-writeFileSync('public/icons/icon-512.png', gerarPng(512, 0.21, 0.22));
+mkdirSync('public/img', { recursive: true });
+writeFileSync('public/img/icon-192.png', gerarPng(192, 0.21, 0.22));
+writeFileSync('public/img/icon-512.png', gerarPng(512, 0.21, 0.22));
 // Maskable: fundo sólido sem transparência e zona segura generosa (margem 28%)
-writeFileSync('public/icons/icon-512-maskable.png', gerarPng(512, 0.28, 0));
+writeFileSync('public/img/icon-512-maskable.png', gerarPng(512, 0.28, 0));
 // Apple touch icon: 180x180 com fundo sólido
-writeFileSync('public/icons/apple-touch-icon.png', gerarPng(180, 0.22, 0));
-console.log('Ícones PWA da Nexo gerados em public/icons/');
+writeFileSync('public/img/apple-touch-icon.png', gerarPng(180, 0.22, 0));
+console.log('Ícones PWA da Nexo gerados em public/img/');

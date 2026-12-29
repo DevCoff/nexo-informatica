@@ -16,10 +16,10 @@ const PRECACHE = [
   'js/admin.js',
   'js/pwa.js',
   'manifest.webmanifest',
-  'icons/icon-192.png',
-  'icons/icon-512.png',
-  'icons/icon-512-maskable.png',
-  'icons/apple-touch-icon.png',
+  'img/icon-192.png',
+  'img/icon-512.png',
+  'img/icon-512-maskable.png',
+  'img/apple-touch-icon.png',
   'img/cabo.svg',
   'img/case.svg',
   'img/chip.svg',
@@ -91,7 +91,7 @@ self.addEventListener('fetch', event => {
   // Somente ativos estáticos públicos da allowlist entram em Cache Storage
   if (!ehAtivoPublicoPermitido(url)) return;
 
-  const ehMidia = url.pathname.startsWith('/img/') || url.pathname.startsWith('/icons/');
+  const ehMidia = url.pathname.startsWith('/img/');
   if (ehMidia) {
     // Imagens e ícones próprios: cache com revalidação em segundo plano
     event.respondWith(

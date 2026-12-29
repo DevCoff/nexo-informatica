@@ -36,10 +36,10 @@ assert.equal(manifesto.background_color, '#102338');
 assert.ok(manifesto.start_url && manifesto.scope && manifesto.id, 'Campos obrigatórios do manifesto ausentes');
 
 const esperadoIcones = [
-  ['icons/icon-192.png', 192],
-  ['icons/icon-512.png', 512],
-  ['icons/icon-512-maskable.png', 512],
-  ['icons/apple-touch-icon.png', 180],
+  ['img/icon-192.png', 192],
+  ['img/icon-512.png', 512],
+  ['img/icon-512-maskable.png', 512],
+  ['img/apple-touch-icon.png', 180],
 ];
 for (const [arq, dim] of esperadoIcones) {
   const r = await fetch(base + '/' + arq);

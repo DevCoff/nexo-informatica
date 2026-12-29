@@ -23,7 +23,7 @@ A loja pode ser instalada como Progressive Web App (PWA) com modo `standalone`, 
 
 O Service Worker utiliza cache versionado (`nexo-static-v1`), removendo automaticamente apenas caches antigos com o prefixo `nexo-static-`.
 
-- **O que entra em Cache Storage (allowlist estrita):** somente ativos públicos estáticos (`estilo.css`, scripts em `loja.js` e `js/*.js`, `manifest.webmanifest`, `offline.html`, ícones em `icons/*.png` e as 16 ilustrações em `img/*.svg`).
+- **O que entra em Cache Storage (allowlist estrita):** somente ativos públicos estáticos (`estilo.css`, scripts em `loja.js` e `js/*.js`, `manifest.webmanifest`, `offline.html`, ícones PNG e as 16 ilustrações SVG em `img/`).
 - **Estratégia:** `network-first` para CSS, JS e manifesto (garantindo atualização imediata em novos deploys no Render); `cache` com revalidação em segundo plano para ícones/SVGs; `network-only` com fallback para `offline.html` em navegações HTML.
 - **Cabeçalhos HTTP:** `sw.js` e `manifest.webmanifest` são servidos com `Cache-Control: no-cache, must-revalidate` no Apache (`Dockerfile`).
 - **O que NUNCA entra em Cache Storage:** endpoints `.php` (`catalogo.php`, `conta.php`, `favoritos.php`, `enderecos.php`, `pedidos.php`, `contato.php`, `admin.php`, `index.php`), `produtos.json`, respostas autenticadas, sessões, tokens CSRF, dados pessoais ou requisições de escrita (`POST`).
