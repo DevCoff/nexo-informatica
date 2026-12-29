@@ -1,0 +1,18 @@
+// Gera uma cópia portátil para conferir a interface sem instalar PHP.
+import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
+const ler = nome => readFileSync('public/'+nome,'utf8');
+const dados = ler('produtos.json');
+const imagens = {};
+for (const {imagem} of JSON.parse(dados)) {
+  imagens[imagem] = 'data:image/svg+xml;base64,'+Buffer.from(ler('img/'+imagem+'.svg')).toString('base64');
+}
+const js = ler('loja.js')
+  .replace('img/${encodeURIComponent(p.imagem)}.svg','${imagens[p.imagem]}')
+  .replace(/const res=await fetch[\s\S]*?produtos=await res.json\(\);/,'produtos='+dados+';');
+const pagina = ler('index.html')
+  .replace('<link rel="stylesheet" href="estilo.css">',()=>'<style>'+ler('estilo.css')+'</style>')
+  .replace('<script defer src="loja.js"></script>','')
+  .replace('img/fone.svg',imagens.fone)
+  .replace('</body>',()=>'<script>const imagens='+JSON.stringify(imagens)+';\n'+js+'</script></body>');
+mkdirSync('dist',{recursive:true});
+writeFileSync('dist/Nexo.html',pagina);

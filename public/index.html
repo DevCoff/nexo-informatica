@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#102338">
+<title>Nexo Informática</title>
+<link rel="stylesheet" href="estilo.css">
+<script defer src="loja.js"></script>
+</head>
+<body>
+<header><div class="linha">
+<button id="abrir" aria-label="Abrir menu" aria-controls="menu" aria-expanded="false" aria-haspopup="dialog" data-icon="menu"></button>
+<a class="marca" href="#inicio" aria-label="Nexo Informática, início"><i></i>nexo</a>
+<label class="busca"><span data-icon="buscar"></span><input type="search" id="busca" aria-label="Buscar produtos" placeholder="Buscar na Nexo"></label>
+<nav aria-label="Menu principal">
+<a href="#inicio" data-icon="inicio">Início</a><a href="#catalogo" data-icon="catalogo">Produtos</a>
+<a href="#salvos" data-icon="salvos">Favoritos</a><a href="#carrinho" data-icon="carrinho">Carrinho <b id="itens">0</b></a>
+</nav></div></header>
+<dialog id="menu" aria-label="Menu da loja">
+  <div class="cabecalho-menu">
+    <a class="marca" href="#inicio" aria-label="Nexo, início"><i></i>nexo</a>
+    <button id="fechar-menu" autofocus aria-label="Fechar menu" data-icon="fechar"></button>
+  </div>
+  <div class="opcoes">
+    <a href="#catalogo" data-icon="catalogo">Todos os produtos</a>
+    <small>Categorias</small>
+    <div id="atalhos"></div>
+    <small>Minha Nexo</small>
+    <a href="#salvos" data-icon="salvos">Favoritos</a>
+    <a href="#pedidos" data-icon="pedidos">Pedidos de teste</a>
+    <a href="#sobre" data-icon="sobre">Sobre a loja</a>
+  </div>
+</dialog>
+<main id="conteudo"></main>
+<footer><strong>Nexo Informática</strong> · Loja fictícia para fins acadêmicos<br><a href="#sobre">Sobre a loja</a> <a href="#pedidos">Meus pedidos de teste</a></footer>
+<dialog id="detalhe" aria-label="Detalhes do produto"></dialog>
+<div id="aviso" role="status"></div>
+<noscript>Ative o JavaScript para usar a loja.</noscript>
+</body></html>

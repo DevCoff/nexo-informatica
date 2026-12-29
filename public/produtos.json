@@ -1,0 +1,452 @@
+[
+  {
+    "id": 1,
+    "nome": "Headphone Orbit",
+    "categoria": "Periféricos",
+    "descricao": "Bluetooth 5.3, até 40 h de bateria",
+    "imagem": "fone",
+    "centavos": 28990,
+    "estoque": 3
+  },
+  {
+    "id": 2,
+    "nome": "Teclado mecânico T68",
+    "categoria": "Periféricos",
+    "descricao": "68 teclas, switch marrom, USB-C",
+    "imagem": "teclado",
+    "centavos": 24990,
+    "estoque": 4
+  },
+  {
+    "id": 3,
+    "nome": "Mouse Pulse",
+    "categoria": "Periféricos",
+    "descricao": "Sem fio, 6 botões, 6.400 DPI",
+    "imagem": "mouse",
+    "centavos": 11990,
+    "estoque": 5
+  },
+  {
+    "id": 4,
+    "nome": "Monitor Vista 24″",
+    "categoria": "Periféricos",
+    "descricao": "IPS, Full HD, 100 Hz, HDMI",
+    "imagem": "monitor",
+    "centavos": 84990,
+    "estoque": 6
+  },
+  {
+    "id": 5,
+    "nome": "Headset Arena",
+    "categoria": "Periféricos",
+    "descricao": "Microfone removível, conexão P2",
+    "imagem": "fone",
+    "centavos": 15990,
+    "estoque": 7
+  },
+  {
+    "id": 6,
+    "nome": "Teclado Slim K2",
+    "categoria": "Periféricos",
+    "descricao": "Perfil baixo, ABNT2, USB",
+    "imagem": "teclado",
+    "centavos": 8990,
+    "estoque": 8
+  },
+  {
+    "id": 7,
+    "nome": "Mouse Mini M3",
+    "categoria": "Periféricos",
+    "descricao": "Bluetooth, ambidestro, 80 g",
+    "imagem": "mouse",
+    "centavos": 7990,
+    "estoque": 9
+  },
+  {
+    "id": 8,
+    "nome": "Monitor Vista 27″",
+    "categoria": "Periféricos",
+    "descricao": "QHD, IPS, 165 Hz, DisplayPort",
+    "imagem": "monitor",
+    "centavos": 154990,
+    "estoque": 10
+  },
+  {
+    "id": 9,
+    "nome": "Fone Studio S1",
+    "categoria": "Periféricos",
+    "descricao": "Cabo de 2 m, conector P2",
+    "imagem": "fone",
+    "centavos": 18990,
+    "estoque": 11
+  },
+  {
+    "id": 10,
+    "nome": "Teclado Pro K8",
+    "categoria": "Periféricos",
+    "descricao": "ABNT2, numérico, retroiluminado",
+    "imagem": "teclado",
+    "centavos": 31990,
+    "estoque": 12
+  },
+  {
+    "id": 11,
+    "nome": "Mouse Vertical V1",
+    "categoria": "Periféricos",
+    "descricao": "Ergonômico, sem fio, destro",
+    "imagem": "mouse",
+    "centavos": 14990,
+    "estoque": 3
+  },
+  {
+    "id": 12,
+    "nome": "Monitor Essencial 22″",
+    "categoria": "Periféricos",
+    "descricao": "Full HD, 75 Hz, HDMI e VGA",
+    "imagem": "monitor",
+    "centavos": 61990,
+    "estoque": 4
+  },
+  {
+    "id": 13,
+    "nome": "Teclado Travel",
+    "categoria": "Periféricos",
+    "descricao": "Bluetooth, compacto, recarregável",
+    "imagem": "teclado",
+    "centavos": 13990,
+    "estoque": 5
+  },
+  {
+    "id": 14,
+    "nome": "SSD Flash 1 TB",
+    "categoria": "Componentes",
+    "descricao": "SATA III, 2,5 polegadas",
+    "imagem": "ssd",
+    "centavos": 39990,
+    "estoque": 6
+  },
+  {
+    "id": 15,
+    "nome": "Memória DDR4 16 GB",
+    "categoria": "Componentes",
+    "descricao": "3.200 MHz, DIMM para desktop",
+    "imagem": "ram",
+    "centavos": 21990,
+    "estoque": 7
+  },
+  {
+    "id": 16,
+    "nome": "Processador Core 6",
+    "categoria": "Componentes",
+    "descricao": "6 núcleos, 12 threads, soquete AM4",
+    "imagem": "chip",
+    "centavos": 69990,
+    "estoque": 8
+  },
+  {
+    "id": 17,
+    "nome": "Ventoinha Flow 120",
+    "categoria": "Componentes",
+    "descricao": "120 mm, PWM, 1.800 RPM",
+    "imagem": "cooler",
+    "centavos": 4990,
+    "estoque": 9
+  },
+  {
+    "id": 18,
+    "nome": "SSD Flash 480 GB",
+    "categoria": "Componentes",
+    "descricao": "SATA III, leitura de até 500 MB/s",
+    "imagem": "ssd",
+    "centavos": 20990,
+    "estoque": 10
+  },
+  {
+    "id": 19,
+    "nome": "Memória DDR5 32 GB",
+    "categoria": "Componentes",
+    "descricao": "2 módulos de 16 GB, 5.600 MHz",
+    "imagem": "ram",
+    "centavos": 72990,
+    "estoque": 11
+  },
+  {
+    "id": 20,
+    "nome": "Processador Core 8",
+    "categoria": "Componentes",
+    "descricao": "8 núcleos, 16 threads, soquete AM5",
+    "imagem": "chip",
+    "centavos": 129990,
+    "estoque": 12
+  },
+  {
+    "id": 21,
+    "nome": "Ventoinha Flow 140",
+    "categoria": "Componentes",
+    "descricao": "140 mm, PWM, baixo ruído",
+    "imagem": "cooler",
+    "centavos": 6990,
+    "estoque": 3
+  },
+  {
+    "id": 22,
+    "nome": "SSD Flash 2 TB",
+    "categoria": "Componentes",
+    "descricao": "SATA III, 2,5 polegadas",
+    "imagem": "ssd",
+    "centavos": 75990,
+    "estoque": 4
+  },
+  {
+    "id": 23,
+    "nome": "Memória DDR4 8 GB",
+    "categoria": "Componentes",
+    "descricao": "2.666 MHz, DIMM para desktop",
+    "imagem": "ram",
+    "centavos": 11990,
+    "estoque": 5
+  },
+  {
+    "id": 24,
+    "nome": "Processador Core 4",
+    "categoria": "Componentes",
+    "descricao": "4 núcleos, vídeo integrado, AM4",
+    "imagem": "chip",
+    "centavos": 48990,
+    "estoque": 6
+  },
+  {
+    "id": 25,
+    "nome": "Kit Flow Trio",
+    "categoria": "Componentes",
+    "descricao": "3 ventoinhas de 120 mm, ARGB",
+    "imagem": "cooler",
+    "centavos": 15990,
+    "estoque": 7
+  },
+  {
+    "id": 26,
+    "nome": "Cabo USB-C Flex",
+    "categoria": "Acessórios",
+    "descricao": "Trançado, 1,5 m, 60 W",
+    "imagem": "cabo",
+    "centavos": 3990,
+    "estoque": 8
+  },
+  {
+    "id": 27,
+    "nome": "Hub Connect 4",
+    "categoria": "Acessórios",
+    "descricao": "4 portas USB 3.0, entrada USB-C",
+    "imagem": "hub",
+    "centavos": 9990,
+    "estoque": 9
+  },
+  {
+    "id": 28,
+    "nome": "Mousepad Grid XL",
+    "categoria": "Acessórios",
+    "descricao": "90 × 40 cm, base antiderrapante",
+    "imagem": "pad",
+    "centavos": 8990,
+    "estoque": 10
+  },
+  {
+    "id": 29,
+    "nome": "Capa Soft 15″",
+    "categoria": "Acessórios",
+    "descricao": "Neoprene, fechamento com zíper",
+    "imagem": "case",
+    "centavos": 6990,
+    "estoque": 11
+  },
+  {
+    "id": 30,
+    "nome": "Cabo HDMI 2.1",
+    "categoria": "Acessórios",
+    "descricao": "2 m, até 4K a 120 Hz",
+    "imagem": "cabo",
+    "centavos": 5990,
+    "estoque": 12
+  },
+  {
+    "id": 31,
+    "nome": "Hub Connect 7",
+    "categoria": "Acessórios",
+    "descricao": "HDMI, SD, 3 USB-A, USB-C e rede",
+    "imagem": "hub",
+    "centavos": 25990,
+    "estoque": 3
+  },
+  {
+    "id": 32,
+    "nome": "Mousepad Grid S",
+    "categoria": "Acessórios",
+    "descricao": "25 × 21 cm, tecido macio",
+    "imagem": "pad",
+    "centavos": 1990,
+    "estoque": 4
+  },
+  {
+    "id": 33,
+    "nome": "Capa Soft 13″",
+    "categoria": "Acessórios",
+    "descricao": "Interior acolchoado, resistente a respingos",
+    "imagem": "case",
+    "centavos": 5990,
+    "estoque": 5
+  },
+  {
+    "id": 34,
+    "nome": "Cabo de rede Cat 6",
+    "categoria": "Acessórios",
+    "descricao": "5 m, conectores RJ45",
+    "imagem": "cabo",
+    "centavos": 2990,
+    "estoque": 6
+  },
+  {
+    "id": 35,
+    "nome": "Adaptador de rede",
+    "categoria": "Acessórios",
+    "descricao": "USB-C para Ethernet Gigabit",
+    "imagem": "hub",
+    "centavos": 11990,
+    "estoque": 7
+  },
+  {
+    "id": 36,
+    "nome": "Mousepad Grid M",
+    "categoria": "Acessórios",
+    "descricao": "45 × 35 cm, borda costurada",
+    "imagem": "pad",
+    "centavos": 4990,
+    "estoque": 8
+  },
+  {
+    "id": 37,
+    "nome": "Organizador Pocket",
+    "categoria": "Acessórios",
+    "descricao": "Estojo para cabos, 20 × 12 cm",
+    "imagem": "case",
+    "centavos": 3590,
+    "estoque": 9
+  },
+  {
+    "id": 38,
+    "nome": "Cabo DisplayPort",
+    "categoria": "Acessórios",
+    "descricao": "1,8 m, versão 1.4, resolução 8K",
+    "imagem": "cabo",
+    "centavos": 7990,
+    "estoque": 10
+  },
+  {
+    "id": 39,
+    "nome": "Notebook Atlas 14″",
+    "categoria": "Equipamentos",
+    "descricao": "16 GB de RAM, SSD de 512 GB, Linux",
+    "imagem": "note",
+    "centavos": 319990,
+    "estoque": 11
+  },
+  {
+    "id": 40,
+    "nome": "Desktop Work S",
+    "categoria": "Equipamentos",
+    "descricao": "8 GB de RAM, SSD de 256 GB, Linux",
+    "imagem": "pc",
+    "centavos": 174990,
+    "estoque": 12
+  },
+  {
+    "id": 41,
+    "nome": "Roteador Air AX",
+    "categoria": "Equipamentos",
+    "descricao": "Wi-Fi 6, quatro portas Gigabit",
+    "imagem": "router",
+    "centavos": 35990,
+    "estoque": 3
+  },
+  {
+    "id": 42,
+    "nome": "Impressora Ink 2",
+    "categoria": "Equipamentos",
+    "descricao": "Multifuncional, tanque de tinta, Wi-Fi",
+    "imagem": "printer",
+    "centavos": 109990,
+    "estoque": 4
+  },
+  {
+    "id": 43,
+    "nome": "Notebook Atlas 15″",
+    "categoria": "Equipamentos",
+    "descricao": "8 GB de RAM, SSD de 256 GB, Linux",
+    "imagem": "note",
+    "centavos": 249990,
+    "estoque": 5
+  },
+  {
+    "id": 44,
+    "nome": "Desktop Work Pro",
+    "categoria": "Equipamentos",
+    "descricao": "32 GB de RAM, SSD de 1 TB, Linux",
+    "imagem": "pc",
+    "centavos": 379990,
+    "estoque": 6
+  },
+  {
+    "id": 45,
+    "nome": "Roteador Air AC",
+    "categoria": "Equipamentos",
+    "descricao": "Wi-Fi 5, dual band, 1.200 Mbps",
+    "imagem": "router",
+    "centavos": 19990,
+    "estoque": 7
+  },
+  {
+    "id": 46,
+    "nome": "Impressora Laser Mono",
+    "categoria": "Equipamentos",
+    "descricao": "Preto e branco, 30 páginas por minuto",
+    "imagem": "printer",
+    "centavos": 92990,
+    "estoque": 8
+  },
+  {
+    "id": 47,
+    "nome": "Notebook Move 13″",
+    "categoria": "Equipamentos",
+    "descricao": "16 GB de RAM, SSD de 1 TB, 1,2 kg",
+    "imagem": "note",
+    "centavos": 419990,
+    "estoque": 9
+  },
+  {
+    "id": 48,
+    "nome": "Desktop Studio",
+    "categoria": "Equipamentos",
+    "descricao": "16 GB de RAM, SSD de 512 GB, Linux",
+    "imagem": "pc",
+    "centavos": 269990,
+    "estoque": 10
+  },
+  {
+    "id": 49,
+    "nome": "Roteador Mesh Duo",
+    "categoria": "Equipamentos",
+    "descricao": "Dois módulos, Wi-Fi 6, Gigabit",
+    "imagem": "router",
+    "centavos": 74990,
+    "estoque": 11
+  },
+  {
+    "id": 50,
+    "nome": "Impressora de etiquetas",
+    "categoria": "Equipamentos",
+    "descricao": "Térmica, USB, largura de 100 mm",
+    "imagem": "printer",
+    "centavos": 61990,
+    "estoque": 12
+  }
+]

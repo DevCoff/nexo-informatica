@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 210">
+<defs>
+<linearGradient id="a" x2="0.85" y2="1"><stop stop-color="#677d95"/><stop offset=".37" stop-color="#27384d"/><stop offset=".77" stop-color="#101b30"/><stop offset="1" stop-color="#42566d"/></linearGradient>
+<linearGradient id="b"><stop stop-color="#091421"/><stop offset=".44" stop-color="#54697d"/><stop offset=".7" stop-color="#192735"/><stop offset="1" stop-color="#080e19"/></linearGradient>
+<linearGradient id="m" x2=".7" y2="1"><stop stop-color="#8bffe0"/><stop offset=".55" stop-color="#009e9d"/><stop offset="1" stop-color="#213566"/></linearGradient>
+<filter id="s" x="-80%" y="-100%" width="260%" height="300%"><feGaussianBlur stdDeviation="5"/></filter></defs>
+<ellipse cx="130" cy="185" rx="77" ry="6" fill="#173249" opacity=".16" filter="url(#s)"/><rect x="12" y="155" width="236" height="10" rx="5" fill="url(#b)"/><rect x="24" y="30" width="212" height="126" rx="7" fill="#0a1625"/><rect x="31" y="37" width="198" height="111" rx="2" fill="url(#m)"/><path d="M32 129Q140 42 228 68" fill="none" stroke="#71f3d3" stroke-width="2" stroke-linecap="round"/></svg>

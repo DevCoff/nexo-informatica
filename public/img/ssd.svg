@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 210">
+<defs>
+<linearGradient id="a" x2="0.85" y2="1"><stop stop-color="#677d95"/><stop offset=".37" stop-color="#27384d"/><stop offset=".77" stop-color="#101b30"/><stop offset="1" stop-color="#42566d"/></linearGradient>
+<linearGradient id="b"><stop stop-color="#091421"/><stop offset=".44" stop-color="#54697d"/><stop offset=".7" stop-color="#192735"/><stop offset="1" stop-color="#080e19"/></linearGradient>
+<linearGradient id="m" x2=".7" y2="1"><stop stop-color="#8bffe0"/><stop offset=".55" stop-color="#009e9d"/><stop offset="1" stop-color="#213566"/></linearGradient>
+<filter id="s" x="-80%" y="-100%" width="260%" height="300%"><feGaussianBlur stdDeviation="5"/></filter></defs>
+<ellipse cx="130" cy="185" rx="77" ry="6" fill="#173249" opacity=".16" filter="url(#s)"/><rect x="55" y="40" width="150" height="130" rx="10" fill="url(#a)"/><rect x="71" y="64" width="118" height="65" rx="6" fill="#0a1625"/><text x="97" y="107" font-size="32" fill="white" font-family="sans-serif">SSD</text><rect x="85" y="154" width="72" height="14" rx="2" fill="#d6a858"/></svg>

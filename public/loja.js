@@ -1,0 +1,202 @@
+'use strict';
+const $ = seletor => document.querySelector(seletor);
+const tela = $('#conteudo');
+const modal = $('#detalhe');
+const busca = $('#busca');
+const moeda = new Intl.NumberFormat('pt-BR', {style:'currency', currency:'BRL'});
+const dinheiro = valor => moeda.format(valor / 100);
+const menu = $('#menu');
+const abrir = $('#abrir');
+const caminhos = {
+  menu:'M3 5H21M3 12H21M3 19H16',
+  fechar:'M5 5L19 19M19 5L5 19',
+  pedidos:'M3 7L12 2L21 7V17L12 22L3 17ZM3 7L12 12L21 7M12 12V22M7.5 4.5L16.5 9.5',
+  sobre:'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 11V17M12 7V7.3',
+  inicio:'M3 11L12 3L21 11V21H15V14H9V21H3Z',
+  catalogo:'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
+  buscar:'M18 10A8 8 0 1 1 2 10A8 8 0 1 1 18 10M16 16L22 22',
+  salvos:'M12 21L3 12C-2 4 7 0 12 6C17 0 26 4 21 12Z',
+  carrinho:'M2 3H5L8 16H19L22 7H6M10 20A1 1 0 1 1 8 20A1 1 0 1 1 10 20M19 20A1 1 0 1 1 17 20A1 1 0 1 1 19 20',
+  Periféricos:'M5 10A7 7 0 0 1 19 10V15A7 7 0 0 1 5 15ZM12 4V10',
+  Componentes:'M5 5H19V19H5ZM9 9H15V15H9ZM9 2V5M15 2V5M9 19V22M15 19V22M2 9H5M2 15H5M19 9H22M19 15H22',
+  Equipamentos:'M2 4H22V17H2ZM12 17V21M7 21H17',
+  Acessórios:'M6 2V6M12 2V6M3 6H15V9A6 6 0 0 1 3 9ZM9 15V17Q9 22 15 22Q21 22 21 15'
+};
+function icone(nome) {
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${caminhos[nome]}"/></svg>`;
+}
+document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin',icone(el.dataset.icon)));
+let produtos = [], categorias = [], categoria = '', ordem = '', timer;
+const estado = {sacola:{}, favoritos:[], pedidos:[]};
+try { Object.assign(estado, JSON.parse(localStorage.getItem('nexo-v1'))); } catch {}
+const rota = () => location.hash.slice(1) || 'inicio';
+const lista = () => produtos.filter(p => estado.sacola[p.id] > 0);
+const total = () => lista().reduce((s,p) => s + p.centavos * estado.sacola[p.id], 0);
+function avisar(msg) {
+  $('#aviso').textContent = msg;
+  clearTimeout(timer);
+  timer = setTimeout(() => $('#aviso').textContent='',2000);
+}
+function salvar() {
+  $('#itens').textContent = lista().reduce((s,p) => s + estado.sacola[p.id],0);
+  try { localStorage.setItem('nexo-v1',JSON.stringify(estado)); }
+  catch { avisar('Os dados ficarão apenas nesta aba.'); }
+}
+function texto(s) {
+  const el = document.createElement('span');
+  el.textContent = s;
+  return el.innerHTML.replaceAll('"','&quot;');
+}
+function foto(p) { return `<img src="img/${encodeURIComponent(p.imagem)}.svg" alt="">`; }
+function cartao(p) {
+  return `<article class="card">
+    <button class="fav" data-fav="${p.id}" aria-label="Favoritar ${texto(p.nome)}" aria-pressed="${estado.favoritos.includes(p.id)}">${icone('salvos')}</button>
+    <button class="foto" data-ver="${p.id}" aria-label="Detalhes de ${texto(p.nome)}">${foto(p)}</button>
+    <small>${texto(p.categoria)}</small><h3><button data-ver="${p.id}">${texto(p.nome)}</button></h3>
+    <p>${texto(p.descricao)}</p>
+    <div class="flex"><span class="preco">${dinheiro(p.centavos)}</span>
+    <button class="add" aria-label="Adicionar ${texto(p.nome)}" data-add="${p.id}">${icone('carrinho')}</button></div></article>`;
+}
+function grade(itens) {return '<div class="grade">'+itens.map(cartao).join('')+'</div>';}
+function painel(titulo,corpo) {
+  tela.innerHTML = `<section class="painel"><h1>${titulo}</h1>${corpo}<a class="link" href="#catalogo">Voltar ao catálogo</a></section>`;
+}
+function inicio() {
+  tela.innerHTML = `<section class="hero"><small>Headphone Orbit</small>
+    <h1>Seu som,<br>sem fios.</h1><p>Até 40 h de bateria</p>
+    <button class="principal" data-ver="1">Ver produto →</button><img src="img/fone.svg" alt=""></section>
+    <div class="categorias">${categorias.map(c=>`<button data-cat="${texto(c)}">${icone(c)}${texto(c)}</button>`).join('')}</div>
+    <div class="flex titulo"><h2>Em destaque</h2><a href="#catalogo">Ver todos →</a></div>${grade(produtos.slice(0,8))}`;
+}
+const normalizar = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+function catalogo() {
+  const termo = normalizar(busca.value);
+  const itens = produtos.filter(p => (!categoria || p.categoria===categoria) &&
+    normalizar([p.nome,p.descricao,p.categoria].join(' ')).includes(termo));
+  if (ordem) itens.sort((a,b)=> (a.centavos-b.centavos)*(ordem==='asc'?1:-1));
+  tela.innerHTML = `<div class="flex titulo"><h1>Produtos</h1><span aria-live="polite">${itens.length} de ${produtos.length}</span></div>
+    <div class="filtros"><select id="categoria" aria-label="Categoria"><option value="">Todas as categorias</option>
+    ${categorias.map(c=>`<option>${texto(c)}</option>`).join('')}</select>
+    <select id="ordem" aria-label="Ordenar por preço"><option value="">Destaques</option><option value="asc">Menor preço</option><option value="desc">Maior preço</option></select>
+    <button data-limpar>Limpar filtros</button></div>
+    ${itens.length?grade(itens):'<p>Nenhum produto encontrado. Tente outro termo ou limpe os filtros.</p>'}`;
+  $('#categoria').value = categoria;
+  $('#ordem').value = ordem;
+}
+function carrinho() {
+  if (!lista().length) return painel('Carrinho','<p>Seu carrinho está vazio.</p>');
+  const linhas = lista().map(p=>`<div class="item">${foto(p)}<div><strong>${texto(p.nome)}</strong><br>${dinheiro(p.centavos*estado.sacola[p.id])}</div>
+    <div class="qtd"><button aria-label="Diminuir ${texto(p.nome)}" data-menos="${p.id}">−</button>${estado.sacola[p.id]}<button aria-label="Aumentar ${texto(p.nome)}" data-add="${p.id}">+</button></div></div>`).join('');
+  painel('Carrinho',linhas+`<div class="flex total">Total <strong>${dinheiro(total())}</strong></div>
+    <a class="acao principal" href="#revisao">Revisar pedido</a><p>Simulação sem cobrança ou envio.</p>`);
+}
+function revisao() {
+  if (!lista().length) return carrinho();
+  painel('Revisar pedido',lista().map(p=>`<p>${estado.sacola[p.id]} × ${texto(p.nome)} · ${dinheiro(estado.sacola[p.id]*p.centavos)}</p>`).join('')+
+    `<strong>Total de ${dinheiro(total())}</strong><p>Esta simulação fica salva neste navegador. Nenhum pagamento será feito.</p>
+    <a href="#carrinho" class="link">Editar carrinho</a><button class="principal" data-confirmar>Confirmar simulação</button><br>`);
+}
+function pedidos() {
+  painel('Pedidos de teste',estado.pedidos.map(p=>`<strong>${texto(p.data)} · ${dinheiro(p.total)}</strong><p>${texto(p.resumo)}</p>`).join('')||'<p>Nenhum pedido simulado neste navegador.</p>');
+}
+function render() {
+  document.querySelectorAll('nav a').forEach(a=>a.setAttribute("aria-current",a.hash==="#"+rota()?"page":"false"));
+  switch(rota()) {
+    case 'catalogo': return catalogo();
+    case 'carrinho': return carrinho();
+    case 'revisao': return revisao();
+    case 'pedidos': return pedidos();
+    case 'salvos':
+      tela.innerHTML='<h1 class="titulo">Favoritos</h1>'+grade(produtos.filter(p=>estado.favoritos.includes(p.id)));
+      if (!tela.querySelector('.card')) painel('Favoritos','<p>Toque no coração de um produto para salvá-lo aqui.</p>');
+      return;
+    case 'sobre': return painel('Sobre a Nexo','<p>A Nexo é uma loja fictícia de informática do Rio Grande do Sul. O catálogo e os preços fazem parte do Projeto Prático IV de Steylon Tiago Silva.</p>');
+    default: inicio();
+  }
+}
+function alterar(id,delta) {
+  const produto = produtos.find(p=>p.id===id);
+  const qtd = (estado.sacola[id]||0)+delta;
+  if (!Number.isInteger(qtd)) return;
+  if (qtd>produto.estoque) return avisar('Limite em estoque: '+produto.estoque);
+  if(qtd>0) estado.sacola[id]=qtd;
+  else delete estado.sacola[id];
+  salvar();
+  if (rota()==='carrinho') carrinho();
+  else avisar('Produto adicionado ao carrinho');
+}
+abrir.onclick = () => {
+  menu.showModal();
+  abrir.setAttribute('aria-expanded','true');
+};
+menu.onclose = () => abrir.setAttribute('aria-expanded','false');
+$('#fechar-menu').onclick = () => menu.close();
+menu.onclick = e => {
+  const link = e.target.closest('a');
+  if (link) {
+    menu.close();
+    if (link.hash === '#catalogo') escolherCategoria('');
+    else if (link.hash === location.hash) window.scrollTo(0,0);
+  }
+  if (e.target === menu && e.clientX >= menu.getBoundingClientRect().right) menu.close();
+};
+
+function escolherCategoria(nome) {
+  busca.value = ordem = '';
+  categoria = nome;
+  if (rota() !== 'catalogo') location.hash = 'catalogo';
+  else { catalogo(); window.scrollTo(0,0); }
+}
+
+document.addEventListener('click', e=>{
+  const botao = e.target.closest('button');
+  if(!botao || !produtos.length) return;
+  const d = botao.dataset;
+  if(d.ver) {
+    const p = produtos.find(p=>p.id===Number(d.ver));
+    modal.innerHTML=`<button class="fechar" aria-label="Fechar" data-fechar>✕</button>${foto(p)}<small>${texto(p.categoria)}</small>
+    <h2>${texto(p.nome)}</h2><p>${texto(p.descricao)}<br>${p.estoque} em estoque</p>
+    <strong class="preco">${dinheiro(p.centavos)}</strong><button class="principal" data-add="${p.id}">Adicionar ao carrinho</button>`;
+    modal.showModal();
+  }
+  if('fechar' in d || d.add) modal.close();
+  if(d.add || d.menos) alterar(Number(d.add||d.menos),d.add?1:-1);
+  if(d.fav) {
+    const id=Number(d.fav), ids=estado.favoritos;
+    estado.favoritos=ids.includes(id)?ids.filter(n=>n!==id):[...ids,id];
+    botao.setAttribute('aria-pressed',estado.favoritos.includes(id));
+    salvar();
+    if(rota()==='salvos') render();
+  }
+  if(d.cat) { menu.close(); escolherCategoria(d.cat); }
+  if('limpar' in d) { busca.value=categoria=ordem=''; catalogo(); }
+  if('confirmar' in d && lista().length) {
+    estado.pedidos.unshift({data:new Date().toLocaleString('pt-BR'),total:total(),
+      resumo:lista().map(p=>estado.sacola[p.id]+' × '+p.nome).join(', ')});
+    estado.sacola={}; salvar(); location.hash='pedidos';
+  }
+});
+busca.oninput=()=>{ if(!produtos.length) return;  if(rota()!=="catalogo") location.hash="catalogo"; else {catalogo();window.scrollTo(0,0);} };
+tela.onchange=e=>{
+  categoria=$('#categoria').value; ordem=$('#ordem').value;catalogo();
+  $('#'+e.target.id).focus();
+};
+window.onhashchange=()=>{
+  modal.close(); menu.close();
+  if(rota()!=='catalogo') busca.value=categoria=ordem='';
+  render();window.scrollTo(0,0);
+};
+async function carregar(){
+  try{
+    const res=await fetch(document.body.dataset.catalogo || "produtos.json");
+    if(!res.ok) throw Error();
+    produtos=await res.json();
+    categorias=[...new Set(produtos.map(p=>p.categoria))];
+    for(const p of lista()) estado.sacola[p.id]=Math.min(p.estoque,estado.sacola[p.id]);
+    $('#atalhos').innerHTML=categorias.map(c=>
+      `<button data-cat="${texto(c)}">${icone(c)}${texto(c)}<span>${produtos.filter(p=>p.categoria===c).length}</span></button>`
+    ).join('');
+    salvar();render();
+  }catch{ tela.innerHTML='<p>Não foi possível carregar o catálogo. Atualize a página para tentar novamente.</p>'; }
+}
+carregar();
