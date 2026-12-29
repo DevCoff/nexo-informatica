@@ -75,9 +75,9 @@ node montar.mjs
 node testes/logica.mjs
 ```
 
-A validação de interface em navegador inclui a suíte Python nas seis resoluções de referência (`python testes/loja.py`, com versão fixa em `requirements.txt`) e os fluxos E2E em Node (`BASE_URL=http://127.0.0.1:8080 node testes/e2e.mjs` em `390×844` e `1366×768`). Nos pull requests e pushes na `main`, o workflow `.github/workflows/ci.yml` executa automaticamente todas essas verificações junto ao Docker Compose com MySQL 8.4, testes de banco/concorrência, backup/restauração e persistência após reinício dos contêineres.
+A validação de interface em navegador inclui a suíte Python nas seis resoluções de referência (`python testes/loja.py`, com versão fixa em `requirements.txt`), os fluxos E2E em Node (`BASE_URL=http://127.0.0.1:8080 node testes/e2e.mjs` em `390×844` e `1366×768`) e os testes de PWA/offline/WebKit (`BASE_URL=http://127.0.0.1:8080 node testes/pwa.mjs`). Nos pull requests e pushes na `main`, o workflow `.github/workflows/ci.yml` executa automaticamente todas essas verificações junto ao Docker Compose com MySQL 8.4, testes de banco/concorrência, backup/restauração e persistência após reinício dos contêineres.
 
-As atualizações preventivas de dependências são acompanhadas semanalmente pelo Dependabot (`.github/dependabot.yml`), com monitoramento de falhas em `.github/workflows/monitor-dependabot.yml` e orientações de revisão e rollback em [docs/manutencao.md](docs/manutencao.md).
+A loja também conta com manifesto PWA (`public/manifest.webmanifest`), ícones próprios (`public/img/icon-*.png`), Service Worker restrito a ativos públicos estáticos (`public/sw.js`) e página offline (`public/offline.html`), documentados em [docs/pwa.md](docs/pwa.md). As atualizações preventivas de dependências são acompanhadas semanalmente pelo Dependabot (`.github/dependabot.yml`), com monitoramento de falhas em `.github/workflows/monitor-dependabot.yml` e orientações de revisão e rollback em [docs/manutencao.md](docs/manutencao.md).
 
 ## Próximos passos
 

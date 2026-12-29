@@ -16,6 +16,7 @@ const caminhos = {
   contato:'M4 5H20A2 2 0 0 1 22 7V17A2 2 0 0 1 20 19H4A2 2 0 0 1 2 17V7A2 2 0 0 1 4 5ZM2 7L12 13L22 7',
   conta:'M12 12A4 4 0 1 0 12 4A4 4 0 1 0 12 12M4 20C4 16.5 7.5 14.5 12 14.5C16.5 14.5 20 16.5 20 20',
   admin:'M12 3L20 7V12C20 16.5 16.8 20.4 12 21.5C7.2 20.4 4 16.5 4 12V7L12 3ZM9.5 12L11.2 13.7L14.8 10.2',
+  instalar:'M12 3V15M12 15L7 10M12 15L17 10M4 19H20',
   inicio:'M3 11L12 3L21 11V21H15V14H9V21H3Z',
   catalogo:'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
   buscar:'M18 10A8 8 0 1 1 2 10A8 8 0 1 1 18 10M16 16L22 22',
@@ -30,7 +31,7 @@ function icone(nome) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${caminhos[nome]}"/></svg>`;
 }
 document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin',icone(el.dataset.icon)));
-let produtos = [], categorias = [], categoria = '', ordem = '', timer, focoModal = null, produtoModal = null, qtdModal = 1, favoritosConta = null;
+let produtos = [], categorias = [], categoria = '', ordem = '', timer, focoModal = null, produtoModal = null, qtdModal = 1, favoritosConta = null, rotaAnterior = '', scrollCatalogo = 0;
 const estado = {sacola:{}, favoritos:[], pedidos:[]};
 const favoritosAtivos = () => favoritosConta ?? estado.favoritos;
 function atualizarMenuConta() {
@@ -59,7 +60,14 @@ function avisar(msg) {
 }
 function salvar() {
   const totalItens = lista().reduce((s,p) => s + estado.sacola[p.id], 0);
-  $('#itens').textContent = totalItens;
+  const badge = $('#itens');
+  const anterior = badge.textContent;
+  badge.textContent = totalItens;
+  if (anterior !== '' && anterior !== String(totalItens) && badge.classList) {
+    badge.classList.remove('pulso');
+    void badge.offsetWidth;
+    badge.classList.add('pulso');
+  }
   const menuItens = $('#menu-itens');
   if (menuItens) menuItens.textContent = totalItens;
   try { localStorage.setItem('nexo-v1',JSON.stringify(estado)); }
@@ -70,7 +78,17 @@ function texto(s) {
   el.textContent = s;
   return el.innerHTML.replaceAll('"','&quot;');
 }
-function foto(p) { return `<img src="img/${encodeURIComponent(p.imagem)}.svg" alt="">`; }
+function foto(p, prioridade = false) {
+  const carga = prioridade ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" decoding="async"';
+  return `<img src="img/${encodeURIComponent(p.imagem)}.svg" alt="" width="240" height="180" ${carga}>`;
+}
+function skeletonCatalogo() {
+  return `<section class="skeleton-hero" aria-hidden="true"></section>
+    <div class="categorias" aria-hidden="true">${'<div class="sk-cat"></div>'.repeat(4)}</div>
+    <div class="grade skeleton-grade" aria-busy="true" aria-label="Carregando catálogo">
+      ${'<div class="card skeleton-card" aria-hidden="true"><div class="sk-img"></div><div class="sk-linha sk-curta"></div><div class="sk-linha"></div><div class="sk-linha sk-media"></div></div>'.repeat(4)}
+    </div>`;
+}
 function cartao(p) {
   return `<article class="card">
     <button class="fav" data-fav="${p.id}" aria-label="Favoritar ${texto(p.nome)}" aria-pressed="${favoritosAtivos().includes(p.id)}">${icone('salvos')}</button>
@@ -92,15 +110,15 @@ function inicio() {
   if (destaque && destaque.id === 1) {
     banner = `<section class="hero"><small>Headphone Orbit</small>
       <h1>Seu som,<br>sem fios.</h1><p>Até 40 h de bateria</p>
-      <button class="principal" data-ver="1">Ver produto →</button><img src="img/fone.svg" alt=""></section>`;
+      <button class="principal" data-ver="1">Ver produto →</button><img src="img/fone.svg" alt="" width="360" height="270" loading="eager" fetchpriority="high"></section>`;
   } else if (destaque) {
     banner = `<section class="hero"><small>${texto(destaque.categoria)}</small>
       <h1>${texto(destaque.nome)}</h1><p>${texto(destaque.descricao)}</p>
-      <button class="principal" data-ver="${destaque.id}">Ver produto →</button>${foto(destaque)}</section>`;
+      <button class="principal" data-ver="${destaque.id}">Ver produto →</button>${foto(destaque, true)}</section>`;
   } else {
     banner = `<section class="hero"><small>Nexo Informática</small>
       <h1>Tecnologia,<br>sem complicação.</h1><p>Catálogo em atualização no momento.</p>
-      <a class="acao principal" href="#sobre">Sobre a Nexo →</a><img src="img/fone.svg" alt=""></section>`;
+      <a class="acao principal" href="#sobre">Sobre a Nexo →</a><img src="img/fone.svg" alt="" width="360" height="270" loading="eager" fetchpriority="high"></section>`;
   }
   const vitrine = produtos.length
     ? `<div class="categorias">${categorias.map(c=>`<button data-cat="${texto(c)}">${icone(c)}${texto(c)}</button>`).join('')}</div>
@@ -345,6 +363,7 @@ modal.onclose = () => {
 function escolherCategoria(nome) {
   busca.value = ordem = '';
   categoria = nome;
+  scrollCatalogo = 0;
   if (rota() !== 'catalogo') location.hash = 'catalogo';
   else { catalogo(); window.scrollTo(0,0); }
 }
@@ -439,14 +458,25 @@ tela.onchange=e=>{
   $('#'+e.target.id).focus();
 };
 window.onhashchange=()=>{
+  if (rotaAnterior === 'catalogo') scrollCatalogo = window.scrollY || 0;
   modal.close(); menu.close();
-  if(rota()!=='catalogo') busca.value=categoria=ordem='';
-  render();window.scrollTo(0,0);
+  const destino = rota();
+  if(destino!=='catalogo') busca.value=categoria=ordem='';
+  render();
+  if (destino === 'catalogo' && scrollCatalogo > 0) window.scrollTo(0, scrollCatalogo);
+  else window.scrollTo(0,0);
+  rotaAnterior = destino;
 };
+window.NexoAvisar = avisar;
+window.NexoRecarregarCatalogo = recarregarCatalogoOnline;
 async function carregar(){
+  if (window.NexoPwa) window.NexoPwa.inicializar();
+  if (document.body?.dataset?.modo !== 'portatil' && !produtos.length) {
+    tela.innerHTML = skeletonCatalogo();
+  }
   try{
     const res=await fetch(document.body.dataset.catalogo || "produtos.json");
-    if(!res.ok) throw Error();
+    if(!res.ok) throw Error('HTTP ' + res.status);
     produtos=await res.json();
     if (window.NexoConta) {
       const sess = await window.NexoConta.carregarSessao();
@@ -454,7 +484,16 @@ async function carregar(){
       atualizarMenuConta();
     }
     sincronizarCatalogo(produtos);
+    rotaAnterior = rota();
     render();
-  }catch{ tela.innerHTML='<p>Não foi possível carregar o catálogo. Atualize a página para tentar novamente.</p>'; }
+  }catch(erro){
+    const semRede = Boolean(window.NexoPwa?.estaOffline?.());
+    if (semRede) {
+      window.NexoPwa?.atualizarBarraRede(false);
+      tela.innerHTML = '<section class="painel institucional"><h1>Sem conexão com a internet</h1><p>Não foi possível carregar o catálogo atualizado. Seu carrinho local continua preservado.</p><button type="button" class="principal" onclick="location.reload()">Tentar novamente</button></section>';
+    } else {
+      tela.innerHTML = '<section class="painel institucional"><h1>Serviço temporariamente indisponível</h1><p>O servidor não respondeu ao carregar o catálogo. Atualize a página para tentar novamente.</p><button type="button" class="principal" onclick="location.reload()">Tentar novamente</button></section>';
+    }
+  }
 }
 carregar();

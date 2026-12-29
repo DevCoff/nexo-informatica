@@ -541,6 +541,12 @@
 
       container.querySelector('#chk-finalizar')?.addEventListener('click', async () => {
         if (enviando) return;
+        if (root.NexoPwa?.estaOffline?.()) {
+          root.NexoPwa.atualizarBarraRede(false);
+          avisoCheckout = { tipo: 'aviso', texto: 'Sem conexão com a internet. O pedido não foi enviado; seu carrinho e sua seleção foram preservados.' };
+          desenhar();
+          return;
+        }
         if (!enderecoSelecionado) {
           avisoCheckout = { tipo: 'erro', texto: 'Cadastre e selecione um endereço de entrega.' };
           desenhar();
@@ -587,7 +593,13 @@
             }
           }
         } catch {
-          avisoCheckout = { tipo: 'erro', texto: 'Falha de comunicação ao registrar o pedido.' };
+          const semRede = Boolean(root.NexoPwa?.estaOffline?.());
+          if (semRede) {
+            root.NexoPwa.atualizarBarraRede(false);
+            avisoCheckout = { tipo: 'aviso', texto: 'Conexão perdida durante o envio. O pedido não foi confirmado; seus itens foram preservados.' };
+          } else {
+            avisoCheckout = { tipo: 'erro', texto: 'Servidor temporariamente indisponível ao registrar o pedido. Seus itens foram preservados.' };
+          }
         } finally {
           enviando = false;
           if (location.hash === '#revisao') desenhar();
@@ -687,5 +699,10 @@
     desenhar();
   }
 
-  root.NexoPedidos = { montarEnderecos, montarCheckout, montarPedidos, validarEnderecoCliente };
+  function limparCache() {
+    enderecosCache = [];
+    avisoGlobalPedidos = '';
+  }
+
+  root.NexoPedidos = { montarEnderecos, montarCheckout, montarPedidos, validarEnderecoCliente, limparCache };
 })(typeof window !== 'undefined' ? window : globalThis);

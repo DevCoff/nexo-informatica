@@ -1,4 +1,5 @@
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 :root{--escuro:#102338;--verde:#006955;--menta:#82efca;--linha:#dce2e6}
 body{margin:0;background:#f6f8fa;color:var(--escuro);font:16px/1.45 system-ui,sans-serif}
 header,nav{background:var(--escuro);color:white}
@@ -18,7 +19,7 @@ nav a{font-size:14px;font-weight:600;min-height:46px;position:relative;gap:6px}
 nav a[aria-current=page],nav a:hover{color:var(--menta)}
 #itens{background:var(--menta);color:var(--escuro);border-radius:20px;padding:1px 6px;font-size:12px}
 svg{width:21px;height:21px;flex:none}
-main{min-height:65vh;padding-top:26px}
+main{min-height:85vh;min-height:85dvh;padding-top:26px}
 .hero{background:radial-gradient(circle at 75% 45%,#d5ffeb 0 18%,transparent 18.2%),linear-gradient(110deg,#b6f6df,#68d6c0);border-radius:24px;position:relative;overflow:hidden;padding:40px 5%;isolation:isolate}
 .hero img{width:49%;height:105%;position:absolute;right:1%;top:-2%;transform:rotate(14deg);z-index:-1}
 small{font-weight:750;text-transform:uppercase;letter-spacing:1.3px;font-size:12px;color:var(--verde)}
@@ -75,7 +76,7 @@ footer{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
 .categorias button{flex-direction:column;gap:4px;padding:10px 0;font-size:12px}
 }
 @media(max-width:768px){
-  select{font-size:16px}
+  input,select,textarea{font-size:16px}
 }
 @media(max-width:700px){
 main,.linha{padding:14px}
@@ -123,7 +124,7 @@ i{width:22px;height:22px}
 #abrir{margin-right:-12px;margin-left:-8px}
 #menu,#detalhe{position:fixed}
 #menu{inset:0 auto 0 0;margin:0;padding:0;width:min(350px,88vw);max-width:none;
-  height:100%;max-height:100%;overflow:hidden;border:0;border-radius:0 24px 24px 0;
+  height:100vh;height:100dvh;max-height:100vh;max-height:100dvh;overflow:hidden;border:0;border-radius:0 24px 24px 0;
   overscroll-behavior:contain;box-shadow:10px 0 50px #10233828}
 #menu[open]{display:flex;flex-direction:column}
 body:has(dialog[open]){overflow:hidden}
@@ -140,12 +141,12 @@ body:has(dialog[open]){overflow:hidden}
 .opcoes a:hover,.opcoes button:hover,.opcoes :focus-visible{background:#e3faf2;filter:none}
 #aviso{z-index:5}
 @media(max-width:700px){
-  .linha{gap:10px;padding-left:9px}
+  .linha{gap:10px;padding-left:max(9px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right));padding-top:max(10px,env(safe-area-inset-top))}
   #abrir{margin:0 -6px 0 -3px}
   header{position:sticky;top:0;z-index:4}
   html{scroll-padding:84px 0 100px}
   nav a[aria-current=page]::before{content:"";position:absolute;top:-8px;width:32px;height:3px;background:var(--menta);border-radius:0 0 6px 6px}
-  #detalhe{width:100%;max-width:100%;max-height:90dvh;overflow-y:auto;margin:auto 0 0;border-radius:24px 24px 0 0;padding-bottom:calc(22px + env(safe-area-inset-bottom))}
+  #detalhe{width:100%;max-width:100%;max-height:90vh;max-height:90dvh;overflow-y:auto;margin:auto 0 0;border-radius:24px 24px 0 0;padding-bottom:calc(22px + env(safe-area-inset-bottom))}
 }
 @media(max-width:360px){
   .linha{gap:6px;padding:12px 10px 12px 6px}
@@ -157,19 +158,22 @@ body:has(dialog[open]){overflow:hidden}
   .opcoes a,.opcoes button{min-height:44px;font-size:15px}
   .opcoes small{margin:6px 12px 2px;padding:10px 0 2px}
 }
-@media(max-width:1050px) and (max-height:460px){
-  body:has(#busca:focus) nav{display:none}
-  body:has(#busca:focus) footer{padding-bottom:24px}
-  body:has(#busca:focus) #aviso{bottom:16px}
+@media(max-width:1050px) and (max-height:480px){
+  body:has(input:focus,textarea:focus,select:focus) nav{display:none}
+  body:has(input:focus,textarea:focus,select:focus) footer{padding-bottom:24px}
+  body:has(input:focus,textarea:focus,select:focus) #aviso{bottom:16px}
 }
 @media(prefers-reduced-motion:no-preference){
   #menu[open]{animation:deslizar .22s ease-out}
   #detalhe[open],#aviso:not(:empty){animation:subir .2s ease-out}
   dialog[open]::backdrop{animation:clarear .2s ease-out}
-  .fav[aria-pressed=true] svg{animation:pulsar .28s ease-out}
+  .fav[aria-pressed=true] svg{animation:pulsar .25s ease-out}
+  #itens.pulso{animation:pulsar .22s ease-out}
   button,.acao,nav a,.foto img,.card{transition:transform .16s ease,box-shadow .2s ease,color .15s ease,background .15s ease}
-  button:active,.acao:active,nav a:active{transform:scale(.96)}
+  button:active,.acao:active,nav a:active{transform:scale(.97)}
+  .skeleton-hero,.sk-img,.sk-linha{animation:esqueleto 1.3s ease-in-out infinite alternate}
 }
+@keyframes esqueleto{from{opacity:.55}to{opacity:1}}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){
   .card:hover{transform:translateY(-3px);box-shadow:0 10px 24px #10233810}
   .foto:hover img{transform:scale(1.045)}
@@ -369,4 +373,28 @@ button:disabled{opacity:.65;cursor:not-allowed;filter:none}
 .pedido-cancelado .trilha-passo.ativo{background:#ffe5ea;color:#931b30}
 @media(max-width:700px){
   .checkout-opcoes-2{grid-template-columns:1fr}
+}
+
+/* PWA: barra discreta de conectividade, instrução iOS e skeleton loading */
+.barra-rede{background:#fff8e6;border-bottom:1px solid #ebd39d;color:#664200;font-size:13px;font-weight:600}
+.rede-inner{max-width:1180px;margin:auto;padding:10px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.rede-inner button{min-height:38px;padding:0 12px;font-size:13px}
+.dica-ios{background:#eef8f4;border:1px solid #96dec6;border-radius:12px;padding:10px 12px;margin:6px 6px 8px;font-size:13px;color:#0b4a3e}
+.dica-ios strong{display:block;margin-bottom:4px;font-size:13px}
+.dica-ios p{margin:0;color:#0b4a3e;font-size:13px;line-height:1.45}
+.skeleton-hero{height:230px;border-radius:24px;background:#e5ecee}
+.sk-cat{height:68px;border-radius:12px;background:#e8eef0}
+.skeleton-grade{margin-top:46px}
+.skeleton-card{pointer-events:none;gap:10px}
+.sk-img{height:150px;border-radius:12px;background:#e8eef0}
+.sk-linha{height:14px;border-radius:8px;background:#e8eef0;width:100%}
+.sk-curta{width:45%}
+.sk-media{width:72%}
+.qtd button{min-width:44px;min-height:44px;padding:0}
+footer a{min-height:44px;display:inline-flex;align-items:center}
+@media(max-width:700px){
+  .rede-inner{padding:10px 14px}
+  .skeleton-hero{height:185px;border-radius:18px}
+  .sk-cat{height:58px}
+  .sk-img{height:118px}
 }

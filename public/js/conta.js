@@ -378,6 +378,7 @@
           sessao.usuario = null;
           abaAtiva = 'login';
           ocupada = false;
+          root.NexoPedidos?.limparCache?.();
           hooks.aoSair();
           hooks.reRender();
         }

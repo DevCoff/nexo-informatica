@@ -4,7 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#102338">
+<meta name="description" content="Nexo Informática — Loja virtual de informática para demonstração acadêmica.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Nexo">
 <title>Nexo Informática</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="img/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23102338'/%3E%3Cpolygon points='7,7 12,7 20,17 20,7 25,7 25,25 20,25 12,15 12,25 7,25' fill='%2382efca'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="estilo.css">
 <script defer src="js/institucional.js"></script>
@@ -12,6 +19,7 @@
 <script defer src="js/conta.js"></script>
 <script defer src="js/pedidos.js"></script>
 <script defer src="js/admin.js"></script>
+<script defer src="js/pwa.js"></script>
 <script defer src="loja.js"></script>
 </head>
 <body>
@@ -23,6 +31,7 @@
 <a href="#inicio" data-icon="inicio">Início</a><a href="#catalogo" data-icon="catalogo">Produtos</a>
 <a href="#salvos" data-icon="salvos">Favoritos</a><a href="#carrinho" data-icon="carrinho">Carrinho <b id="itens">0</b></a>
 </nav></div></header>
+<div id="barra-rede" class="barra-rede" role="status" aria-live="polite" hidden></div>
 <dialog id="menu" aria-label="Menu da loja">
   <div class="cabecalho-menu">
     <a class="marca" href="#inicio" aria-label="Nexo, início"><i></i>nexo</a>
@@ -37,6 +46,11 @@
     <a href="#pedidos" data-icon="pedidos">Meus pedidos</a>
     <a href="#conta" data-icon="conta">Minha conta <span id="menu-conta"></span></a>
     <a href="#admin" id="menu-admin" data-icon="admin" hidden>Painel admin</a>
+    <button type="button" id="menu-instalar" data-icon="instalar" hidden>Instalar aplicativo</button>
+    <div id="ios-instalar" class="dica-ios" hidden>
+      <strong>Instalar no iPhone ou iPad</strong>
+      <p>No Safari, toque em <b>Compartilhar</b> e escolha <b>Adicionar à Tela de Início</b>.</p>
+    </div>
     <small>Categorias</small>
     <div id="atalhos"></div>
     <small>Institucional</small>
