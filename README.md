@@ -81,7 +81,7 @@ A loja também conta com manifesto PWA (`public/manifest.webmanifest`), ícones 
 
 ## Próximos passos
 
-O planejamento por etapas está organizado nas [Milestones do repositório](https://github.com/DevCoff/nexo-informatica/milestones). O painel administrativo (`public/admin.php`, `public/js/admin/` e provisionamento via `banco/admin.php`) cobre dashboard, produtos/estoque, pedidos simulados, clientes e atendimento; as etapas seguintes cobrem a conclusão da modularização, compilação distribuível para Windows e documentação final de entrega.
+O planejamento por etapas está organizado nas [Milestones do repositório](https://github.com/DevCoff/nexo-informatica/milestones). O painel administrativo (`public/admin.php`, `public/js/admin/` e provisionamento via `banco/admin.php`) cobre dashboard, produtos/estoque, pedidos simulados, clientes e atendimento. Para gerar a distribuição Windows x64 com inicializador compilado (`NexoInformatica.exe`) e PHP portátil, consulte [docs/distribuicao-windows.md](docs/distribuicao-windows.md).
 
 ## Ilustrações e interface
 
