@@ -248,6 +248,7 @@ if (webkit && process.env.SKIP_WEBKIT !== '1') {
   try {
     wkBrowser = await webkit.launch({ headless: true });
   } catch (e) {
+    if (process.env.REQUIRE_WEBKIT === '1') throw e;
     console.log('9. WebKit indisponível neste ambiente (ignorado):', e.message.split('\n')[0]);
   }
   if (wkBrowser) {
