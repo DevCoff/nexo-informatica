@@ -75,7 +75,9 @@ node montar.mjs
 node testes/logica.mjs
 ```
 
-A validação de interface em navegador (fluxos completos mobile `390×844` e desktop `1366×768`) pode ser executada com Playwright em Node contra uma instância local (`BASE_URL=http://127.0.0.1:8080 node testes/e2e.mjs`). Nos pull requests e pushes na `main`, o workflow `.github/workflows/ci.yml` executa automaticamente a verificação PHP, os testes Node/portátil, o Docker Compose com MySQL 8.4, os testes de banco/concorrência, backup/restauração, persistência após reinício dos contêineres e os fluxos Playwright.
+A validação de interface em navegador inclui a suíte Python nas seis resoluções de referência (`python testes/loja.py`, com versão fixa em `requirements.txt`) e os fluxos E2E em Node (`BASE_URL=http://127.0.0.1:8080 node testes/e2e.mjs` em `390×844` e `1366×768`). Nos pull requests e pushes na `main`, o workflow `.github/workflows/ci.yml` executa automaticamente todas essas verificações junto ao Docker Compose com MySQL 8.4, testes de banco/concorrência, backup/restauração e persistência após reinício dos contêineres.
+
+As atualizações preventivas de dependências são acompanhadas semanalmente pelo Dependabot (`.github/dependabot.yml`), com monitoramento de falhas em `.github/workflows/monitor-dependabot.yml` e orientações de revisão e rollback em [docs/manutencao.md](docs/manutencao.md).
 
 ## Próximos passos
 
