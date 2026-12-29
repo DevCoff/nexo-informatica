@@ -1,9 +1,9 @@
 'use strict';
 (function (root) {
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const { escapar } = root.NexoFormato;
+  const { EMAIL_REGEX: emailRegex, ICONE_OLHO_ABERTO: olhoAberto, aplicarErros: definirErros, definirStatus, vincularToggleSenha } = root.NexoFormulario;
+  const { enviarJson } = root.NexoHttp;
   const SENHA_MIN = 12;
-  const olhoAberto = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12S5.5 5 12 5s10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
-  const olhoFechado = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3L21 21M10.6 10.7A3 3 0 0 0 13.3 13.4M9.9 5.2A10.5 10.5 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.3 4.3M6.6 6.6A17.6 17.6 0 0 0 2 12s3.5 7 10 7a10.4 10.4 0 0 0 4.5-1"/></svg>';
 
   const sessao = {
     carregada: false,
@@ -21,6 +21,13 @@
   let canalSessao = null;
   let callbackSyncLogout = null;
   let syncIniciada = false;
+  const limpezasAoSair = [];
+
+  function registrarLimpezaAoSair(fn) {
+    if (typeof fn === 'function' && !limpezasAoSair.includes(fn)) {
+      limpezasAoSair.push(fn);
+    }
+  }
 
   function lerFlagLogoutPendente() {
     try {
@@ -46,8 +53,9 @@
     sessao.usuario = null;
     abaAtiva = 'login';
     if (motivo) avisoSessao = motivo;
-    root.NexoPedidos?.limparCache?.();
-    root.NexoAdmin?.limparEstado?.();
+    for (const fn of limpezasAoSair) {
+      try { fn(); } catch {}
+    }
   }
 
   function notificarAbas(tipo) {
@@ -149,10 +157,6 @@
     }
   }
 
-  function escapar(s) {
-    return String(s ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-  }
-
   function campoSenha(id, name, label, autocomplete) {
     return `<div class="campo">
       <label for="${id}">${label}</label>
@@ -213,19 +217,12 @@
   }
 
   async function requisicao(url, payload) {
-    const res = await fetch(url, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': sessao.csrf
-      },
-      body: JSON.stringify(payload)
+    const { status, dados } = await enviarJson(url, payload, {
+      csrf: sessao.csrf,
+      incluirCsrfVazio: true,
+      aoAtualizarCsrf: token => { sessao.csrf = token; }
     });
-    let dados = null;
-    try { dados = await res.json(); } catch {}
-    if (dados?.csrf) sessao.csrf = String(dados.csrf);
-    return { status: res.status, dados };
+    return { status, dados };
   }
 
   async function alternarFavoritoRemoto(produtoId) {
@@ -393,31 +390,6 @@
     </section>`;
   }
 
-  function definirErros(form, mapaCampos, erros) {
-    let primeiro = null;
-    for (const [chave, idInput] of Object.entries(mapaCampos)) {
-      const input = form.querySelector('#' + idInput);
-      const saida = form.querySelector('#erro-' + idInput);
-      const msg = erros[chave] || '';
-      if (saida) saida.textContent = msg;
-      if (input) {
-        if (msg) {
-          input.setAttribute('aria-invalid', 'true');
-          if (!primeiro) primeiro = input;
-        } else {
-          input.removeAttribute('aria-invalid');
-        }
-      }
-    }
-    return primeiro;
-  }
-
-  function definirStatus(el, tipo, msg) {
-    if (!el) return;
-    el.className = 'status-contato' + (tipo ? ' status-' + tipo : '');
-    el.textContent = msg;
-  }
-
   function vincular(container, hooks) {
     container.querySelectorAll('[data-aba]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -426,17 +398,7 @@
       });
     });
 
-    container.querySelectorAll('[data-ver-senha]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const input = container.querySelector('#' + btn.dataset.verSenha);
-        if (!input) return;
-        const mostrar = input.type === 'password';
-        input.type = mostrar ? 'text' : 'password';
-        btn.setAttribute('aria-pressed', String(mostrar));
-        btn.setAttribute('aria-label', (mostrar ? 'Ocultar' : 'Mostrar') + ' senha');
-        btn.innerHTML = mostrar ? olhoFechado : olhoAberto;
-      });
-    });
+    vincularToggleSenha(container);
 
     const formLogin = container.querySelector('#form-login');
     if (formLogin) {
@@ -809,6 +771,7 @@
     definirCsrf,
     limparEstadoLocal,
     iniciarSincronizacaoAbas,
+    registrarLimpezaAoSair,
     estaLogoutPendente
   };
 })(typeof window !== 'undefined' ? window : globalThis);

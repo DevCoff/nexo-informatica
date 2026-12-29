@@ -228,7 +228,12 @@ try {
   console.log('7. Responsividade Chromium (6 resoluções + paisagem 844x390, 0 overflow, 0 erros JS) OK');
   await ctx.close();
 
-  // 7b. Atualização real entre duas versões distintas do Service Worker (v1 -> v2) em servidor isolado com 2 abas
+  // 7b. Atualização real entre duas versões distintas do Service Worker (dinâmico, sem depender de v1/v2 fixos) com 2 abas
+  const swFonte = readFileSync(path.resolve('public', 'sw.js'), 'utf8');
+  const matchCache = swFonte.match(/const\s+CACHE_ATUAL\s*=\s*'([^']+)'/);
+  assert.ok(matchCache, 'CACHE_ATUAL não encontrado em public/sw.js');
+  const cacheInicial = matchCache[1];
+  const cacheProxima = `${cacheInicial}-next`;
   let versaoSw = 1;
   const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
   const srvSw = http.createServer((req, res) => {
@@ -241,10 +246,10 @@ try {
       const ext = path.extname(arq);
       const headers = { 'Content-Type': mime[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache' };
       if (rel === 'sw.js' && versaoSw === 2) {
-        body = Buffer.from(body.toString('utf8').replace('nexo-static-v1', 'nexo-static-v2'));
+        body = Buffer.from(body.toString('utf8').replace(cacheInicial, cacheProxima));
       }
       if (rel === 'estilo.css' && versaoSw === 2) {
-        body = Buffer.from(body.toString('utf8') + '\n/* nexo-sw-v2-marker */\n');
+        body = Buffer.from(body.toString('utf8') + '\n/* nexo-sw-next-marker */\n');
       }
       res.writeHead(200, headers);
       res.end(body);
@@ -269,10 +274,10 @@ try {
     await tab1.evaluate(() => navigator.serviceWorker.ready);
     await tab2.goto(urlSw + '/#carrinho', { waitUntil: 'networkidle' });
     assert.equal((await tab2.textContent('#itens')).trim(), '1', 'Segunda aba deveria refletir carrinho salvo');
-    const chavesV1 = await tab1.evaluate(() => caches.keys());
-    assert.ok(chavesV1.includes('nexo-static-v1'), 'Cache v1 deveria existir inicialmente');
+    const chavesIniciais = await tab1.evaluate(() => caches.keys());
+    assert.ok(chavesIniciais.includes(cacheInicial), `Cache inicial ${cacheInicial} deveria existir`);
 
-    // Publica v2 do Service Worker e recurso atualizado no servidor isolado
+    // Publica próxima versão do Service Worker e recurso atualizado no servidor isolado
     versaoSw = 2;
     await tab1.evaluate(async () => {
       const reg = await navigator.serviceWorker.ready;
@@ -281,25 +286,25 @@ try {
     let atualizado = false;
     for (let i = 0; i < 40; i++) {
       const ks = await tab1.evaluate(() => caches.keys());
-      if (ks.includes('nexo-static-v2') && !ks.includes('nexo-static-v1')) { atualizado = true; break; }
+      if (ks.includes(cacheProxima) && !ks.includes(cacheInicial)) { atualizado = true; break; }
       await tab1.waitForTimeout(250);
     }
-    assert.equal(atualizado, true, 'Cache antigo v1 deveria ser substituído pelo v2');
+    assert.equal(atualizado, true, `Cache antigo ${cacheInicial} deveria ser substituído por ${cacheProxima}`);
 
-    const detalhesV2 = await tab1.evaluate(async () => {
-      const c = await caches.open('nexo-static-v2');
+    const detalhesProxima = await tab1.evaluate(async nomeCache => {
+      const c = await caches.open(nomeCache);
       const urls = (await c.keys()).map(r => new URL(r.url).pathname);
       const cssResp = await c.match('/estilo.css');
       const cssTxt = cssResp ? await cssResp.text() : '';
-      return { urls, temMarcadorV2: cssTxt.includes('nexo-sw-v2-marker') };
-    });
-    assert.equal(detalhesV2.temMarcadorV2, true, 'Recurso antigo (estilo.css) deveria ser substituído pela v2 no cache');
-    assert.ok(detalhesV2.urls.every(u => !u.endsWith('.php') && u !== '/produtos.json'), 'Cache v2 não pode conter endpoints PHP ou produtos.json');
+      return { urls, temMarcador: cssTxt.includes('nexo-sw-next-marker') };
+    }, cacheProxima);
+    assert.equal(detalhesProxima.temMarcador, true, 'Recurso antigo (estilo.css) deveria ser substituído no novo cache');
+    assert.ok(detalhesProxima.urls.every(u => !u.endsWith('.php') && u !== '/produtos.json'), 'Novo cache não pode conter endpoints PHP ou produtos.json');
     await tab2.reload({ waitUntil: 'networkidle' });
-    assert.equal((await tab2.textContent('#itens')).trim(), '1', 'Carrinho deveria permanecer preservado nas duas abas após atualização v1->v2');
+    assert.equal((await tab2.textContent('#itens')).trim(), '1', 'Carrinho deveria permanecer preservado nas duas abas após atualização do SW');
     assert.deepEqual(errosSw, [], 'Erros JS na atualização SW: ' + errosSw.join('; '));
     await ctxSw.close();
-    console.log('7b. Atualização real do Service Worker (v1 -> v2) com substituição de recurso, 2 abas e preservação do carrinho OK');
+    console.log(`7b. Atualização real do Service Worker (${cacheInicial} -> ${cacheProxima}) com substituição de recurso, 2 abas e preservação do carrinho OK`);
   } finally {
     await new Promise(r => srvSw.close(r));
   }

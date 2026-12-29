@@ -1,47 +1,27 @@
 'use strict';
 (function (root) {
-  const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-  const dinheiro = centavos => moeda.format((Number(centavos) || 0) / 100);
+  const {
+    escapar,
+    dinheiro,
+    formatarData,
+    ROTULO_PEDIDO: ROTULO_STATUS,
+    BADGE_PEDIDO: BADGE_STATUS,
+    ROTULO_PAGAMENTO: ROTULO_METODO
+  } = root.NexoFormato;
+  const { obterJson, enviarJson } = root.NexoHttp;
+  const { aplicarErros } = root.NexoFormulario;
   const UFS = [
     'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO',
     'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI',
     'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'
   ];
-  const ROTULO_STATUS = {
-    simulado: 'Simulado',
-    pendente: 'Pendente',
-    confirmado: 'Confirmado',
-    enviado: 'Enviado',
-    entregue: 'Entregue',
-    cancelado: 'Cancelado'
-  };
-  const BADGE_STATUS = {
-    simulado: 'badge-neutro',
-    pendente: 'badge-aviso',
-    confirmado: 'badge-info',
-    enviado: 'badge-info',
-    entregue: 'badge-ok',
-    cancelado: 'badge-erro'
-  };
-  const ROTULO_METODO = { pix: 'Pix (simulado)', cartao: 'Cartão (simulado)' };
 
   let enderecosCache = [];
   let avisoGlobalPedidos = '';
 
-  function escapar(s) {
-    return String(s ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-  }
-
   function formatarCep(cep) {
     const d = String(cep ?? '').replace(/\D+/g, '');
     return d.length === 8 ? d.slice(0, 5) + '-' + d.slice(5) : d;
-  }
-
-  function formatarData(valor) {
-    if (!valor) return '—';
-    const d = new Date(String(valor).replace(' ', 'T'));
-    if (Number.isNaN(d.getTime())) return String(valor);
-    return d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   }
 
   function gerarChaveIdempotencia() {
@@ -62,27 +42,17 @@
   }
 
   async function apiGet(url) {
-    const res = await fetch(url, { credentials: 'same-origin' });
-    let dados = null;
-    try { dados = await res.json(); } catch {}
-    if (dados?.csrf) salvarCsrf(dados.csrf);
-    return { status: res.status, dados };
+    const { status, dados } = await obterJson(url, { aoAtualizarCsrf: salvarCsrf });
+    return { status, dados };
   }
 
   async function apiPost(url, payload) {
-    const res = await fetch(url, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': obterCsrf()
-      },
-      body: JSON.stringify(payload)
+    const { status, dados } = await enviarJson(url, payload, {
+      csrf: obterCsrf(),
+      incluirCsrfVazio: true,
+      aoAtualizarCsrf: salvarCsrf
     });
-    let dados = null;
-    try { dados = await res.json(); } catch {}
-    if (dados?.csrf) salvarCsrf(dados.csrf);
-    return { status: res.status, dados };
+    return { status, dados };
   }
 
   function validarEnderecoCliente(dados) {
@@ -260,21 +230,10 @@
             uf: form.querySelector(`#${prefixo}-uf`).value.trim().toUpperCase(),
             principal: form.querySelector(`#${prefixo}-principal`).checked
           };
-          const campos = ['rotulo', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf'];
-          const mostrarErros = errObj => {
-            let primeiro = null;
-            for (const c of campos) {
-              const input = form.querySelector(`#${prefixo}-${c}`);
-              const saida = form.querySelector(`#erro-${prefixo}-${c}`);
-              const msg = errObj[c] || '';
-              if (saida) saida.textContent = msg;
-              if (input) {
-                if (msg) { input.setAttribute('aria-invalid', 'true'); if (!primeiro) primeiro = input; }
-                else input.removeAttribute('aria-invalid');
-              }
-            }
-            return primeiro;
-          };
+          const mapaCampos = Object.fromEntries(
+            ['rotulo', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf'].map(c => [c, `${prefixo}-${c}`])
+          );
+          const mostrarErros = errObj => aplicarErros(form, mapaCampos, errObj);
           const erros = validarEnderecoCliente(dados);
           const foco = mostrarErros(erros);
           if (foco) { foco.focus?.(); return; }

@@ -1,7 +1,15 @@
 'use strict';
 (function (root) {
-  const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-  const dinheiro = centavos => moeda.format((Number(centavos) || 0) / 100);
+  const {
+    escapar,
+    dinheiro,
+    formatarData,
+    ROTULO_PEDIDO,
+    BADGE_PEDIDO,
+    ROTULO_PAGAMENTO
+  } = root.NexoFormato;
+  const { obterJson, enviarJson } = root.NexoHttp;
+  const { aplicarErros } = root.NexoFormulario;
   const ROTULO_CONTATO = {
     recebido: 'Recebido',
     em_atendimento: 'Em atendimento',
@@ -14,23 +22,6 @@
     respondido: 'badge-ok',
     arquivado: 'badge-neutro'
   };
-  const ROTULO_PEDIDO = {
-    simulado: 'Simulado',
-    pendente: 'Pendente',
-    confirmado: 'Confirmado',
-    enviado: 'Enviado',
-    entregue: 'Entregue',
-    cancelado: 'Cancelado'
-  };
-  const BADGE_PEDIDO = {
-    simulado: 'badge-neutro',
-    pendente: 'badge-aviso',
-    confirmado: 'badge-info',
-    enviado: 'badge-info',
-    entregue: 'badge-ok',
-    cancelado: 'badge-erro'
-  };
-  const ROTULO_PAGAMENTO = { pix: 'Pix (simulado)', cartao: 'Cartão (simulado)' };
 
   const estadoAdmin = {
     aba: 'dashboard',
@@ -78,17 +69,6 @@
     estadoAdmin.aviso = { tipo: '', texto: '' };
   }
 
-  function escapar(s) {
-    return String(s ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-  }
-
-  function formatarData(valor) {
-    if (!valor) return '—';
-    const d = new Date(String(valor).replace(' ', 'T'));
-    if (Number.isNaN(d.getTime())) return String(valor);
-    return d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-  }
-
   function formatarPrecoInput(centavos) {
     return ((Number(centavos) || 0) / 100).toFixed(2).replace('.', ',');
   }
@@ -101,26 +81,18 @@
 
   async function apiGet(params) {
     const qs = new URLSearchParams(params).toString();
-    const res = await fetch('admin.php?' + qs, { credentials: 'same-origin' });
-    let dados = null;
-    try { dados = await res.json(); } catch {}
-    if (dados?.csrf) estadoAdmin.csrf = String(dados.csrf);
-    return { status: res.status, dados };
+    const { status, dados } = await obterJson('admin.php?' + qs, {
+      aoAtualizarCsrf: token => { estadoAdmin.csrf = token; }
+    });
+    return { status, dados };
   }
 
   async function apiPost(payload) {
-    const res = await fetch('admin.php', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': estadoAdmin.csrf
-      },
-      body: JSON.stringify(payload)
+    const { status, dados } = await enviarJson('admin.php', payload, {
+      csrf: estadoAdmin.csrf,
+      incluirCsrfVazio: true
     });
-    let dados = null;
-    try { dados = await res.json(); } catch {}
-    return { status: res.status, dados };
+    return { status, dados };
   }
 
   function cardMetrica(titulo, valor, detalhe, destaque = '') {
@@ -1088,7 +1060,7 @@
         const mapa = {
           nome: 'adm-nome',
           categoria_id: 'adm-categoria',
-          centavos: 'adm-preco',
+          centavos: { input: '#adm-preco', erro: '#erro-adm-centavos' },
           estoque: 'adm-estoque',
           imagem: 'adm-imagem',
           descricao: 'adm-descricao'
@@ -1099,20 +1071,7 @@
         if (!Number.isInteger(estoque) || estoque < 0) erros.estoque = 'O estoque não pode ser negativo.';
         if (descricao.length < 4) erros.descricao = 'Informe uma descrição com pelo menos 4 caracteres.';
 
-        const mostrarErros = errObj => {
-          let primeiro = null;
-          for (const [k, idEl] of Object.entries(mapa)) {
-            const saida = form.querySelector('#erro-' + (k === 'centavos' ? 'adm-centavos' : idEl));
-            const campo = form.querySelector('#' + idEl);
-            const msg = errObj[k] || '';
-            if (saida) saida.textContent = msg;
-            if (campo) {
-              if (msg) { campo.setAttribute('aria-invalid', 'true'); if (!primeiro) primeiro = campo; }
-              else campo.removeAttribute('aria-invalid');
-            }
-          }
-          return primeiro;
-        };
+        const mostrarErros = errObj => aplicarErros(form, mapa, errObj);
 
         const foco = mostrarErros(erros);
         if (foco) { foco.focus?.(); return; }

@@ -3,8 +3,7 @@ const $ = seletor => document.querySelector(seletor);
 const tela = $('#conteudo');
 const modal = $('#detalhe');
 const busca = $('#busca');
-const moeda = new Intl.NumberFormat('pt-BR', {style:'currency', currency:'BRL'});
-const dinheiro = valor => moeda.format(valor / 100);
+const { dinheiro, escapar: texto } = window.NexoFormato;
 const menu = $('#menu');
 const abrir = $('#abrir');
 const caminhos = {
@@ -73,11 +72,6 @@ function salvar() {
   if (menuItens) menuItens.textContent = totalItens;
   try { localStorage.setItem('nexo-v1',JSON.stringify(estado)); }
   catch { avisar('Os dados ficarão apenas nesta aba.'); }
-}
-function texto(s) {
-  const el = document.createElement('span');
-  el.textContent = s;
-  return el.innerHTML.replaceAll('"','&quot;');
 }
 function foto(p, prioridade = false) {
   const carga = prioridade ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" decoding="async"';
@@ -483,6 +477,12 @@ window.NexoAvisar = avisar;
 window.NexoRecarregarCatalogo = recarregarCatalogoOnline;
 async function carregar(){
   if (window.NexoPwa) window.NexoPwa.inicializar();
+  if (window.NexoConta?.registrarLimpezaAoSair) {
+    window.NexoConta.registrarLimpezaAoSair(() => {
+      window.NexoPedidos?.limparCache?.();
+      window.NexoAdmin?.limparEstado?.();
+    });
+  }
   if (window.NexoConta?.iniciarSincronizacaoAbas) {
     window.NexoConta.iniciarSincronizacaoAbas(() => {
       favoritosConta = null;
