@@ -297,6 +297,7 @@ button:disabled{opacity:.65;cursor:not-allowed;filter:none}
 .admin-inativo{opacity:.72}
 .admin-item img{width:64px;height:52px;object-fit:contain;background:white;border-radius:10px;padding:4px}
 .admin-item-cabecalho{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.admin-item-info{min-width:0;overflow-wrap:anywhere}
 .admin-item-info p{margin:4px 0 0;font-size:13px;color:#526376}
 .admin-item-lado{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 .admin-item-acoes{display:flex;gap:8px;flex-wrap:wrap}
@@ -307,14 +308,14 @@ button:disabled{opacity:.65;cursor:not-allowed;filter:none}
 .badge-erro{background:#ffe5ea;color:#931b30}
 .badge-neutro{background:#e7edf0;color:#4a5a6a}
 .admin-filtros-2{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
-.admin-card{background:#f9fbfc;border:1px solid var(--linha);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.admin-card{background:#f9fbfc;border:1px solid var(--linha);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .admin-card-topo{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.admin-detalhe-caixa{background:white;border:1px solid var(--linha);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.admin-detalhe-caixa{background:white;border:1px solid var(--linha);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-width:0;overflow-wrap:anywhere}
 .admin-detalhe-caixa p{margin:0;font-size:14px;color:#3b4d61;line-height:1.55}
 .admin-mensagem-corpo{white-space:pre-wrap;word-break:break-word}
 .admin-status-linha{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .admin-status-linha label{font-size:13px;font-weight:650;color:var(--escuro)}
-.admin-status-linha select{min-width:170px}
+.admin-status-linha select{min-width:0;max-width:100%;flex:1 1 160px}
 .admin-status-linha .principal{width:fit-content;margin-top:0}
 .admin-confirmacao{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .admin-confirmacao .principal{width:fit-content;margin-top:0}
