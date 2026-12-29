@@ -15,10 +15,18 @@ Este documento reúne as medidas técnicas de segurança e privacidade aplicadas
 - **Invalidação de sessões após troca de senha:** a coluna `usuarios.sessao_versao` (migration `003_seguranca_sessao_privacidade.sql`) é incrementada atomicamente quando a senha é alterada. A sessão atual recebe a nova versão; demais sessões abertas em outros dispositivos passam a ser rejeitadas com HTTP `401` na próxima requisição.
 - **Encerramento seguro de sessão (logout):**
   - O frontend exige confirmação HTTP `200` do servidor para declarar o logout concluído.
-  - Em caso de falha de rede ou indisponibilidade, a área privada é bloqueada imediatamente no navegador, dados em memória são limpos e um aviso explícito de encerramento pendente é exibido com botão para tentar novamente ao reconectar.
+  - Em caso de falha de rede ou indisponibilidade, a área privada é bloqueada imediatamente no navegador, dados em memória são limpos e uma flag mínima booleana (`nexo-logout-pendente=1`, sem tokens ou dados pessoais) é gravada no `localStorage`.
+  - Mesmo após recarregar a página, abrir novas abas ou fechar e reabrir o navegador, a área privada permanece bloqueada enquanto o logout estiver pendente, e o navegador tenta concluir o encerramento automaticamente ao reconectar (além do botão manual **Tentar encerrar sessão novamente**).
   - O logout é sincronizado entre abas abertas via `BroadcastChannel` e evento `storage` (gravando apenas tipo e timestamp, sem dados pessoais).
   - Respostas privadas enviam `Cache-Control: no-store, no-cache, must-revalidate` e a interface revalida o estado em `pageshow`, evitando que o botão Voltar exiba telas privadas após o encerramento.
-- **Hashing e proteção contra força bruta:** senhas usam `password_hash(..., PASSWORD_DEFAULT)` e `password_verify()`, com atualização automática via `password_needs_rehash()` no login. Há limitação de tentativas por IP e conta e respostas genéricas para credenciais inválidas.
+- **Identificação de IP e proxies confiáveis (`TRUSTED_PROXIES`):**
+  - `ip_requisicao()` (em `src/sessao.php`, compartilhado por `conta.php` e `contato.php`) **não confia** em cabeçalhos encaminhados (`X-Forwarded-For`, `True-Client-IP`, `CF-Connecting-IP` ou `X-Forwarded-Proto`) quando `REMOTE_ADDR` não pertence a um proxy confiável configurado.
+  - Em ambiente local ou Docker direto (`TRUSTED_PROXIES=none` ou variável ausente fora do Render), utiliza exclusivamente `REMOTE_ADDR`.
+  - No Render (onde o tráfego passa pelo proxy/Cloudflare interno com `REMOTE_ADDR` privado), ou quando configurado via `TRUSTED_PROXIES=private` ou lista de IPs/CIDRs, aceita `True-Client-IP` / `CF-Connecting-IP` (cabeçalho único definido na borda) ou percorre `X-Forwarded-For` da direita para a esquerda descartando saltos de proxies confiáveis.
+- **Hashing e proteção contra força bruta:**
+  - Senhas usam `password_hash(..., PASSWORD_DEFAULT)` e `password_verify()`, com atualização automática via `password_needs_rehash()` no login e respostas genéricas (`401` / `429`) que não revelam se um e-mail existe.
+  - **Limite por IP:** janela deslizante de até `15` falhas em `15` minutos (`Retry-After`).
+  - **Proteção independente por conta:** atraso progressivo curto por e-mail normalizado (`0s` nas 3 primeiras falhas, depois `2s`, `4s`, `8s`, `15s`, `30s`, teto de `60s`), com decaimento automático após `15` minutos sem falhas e limpeza imediata ao autenticar com sucesso — sem bloqueio permanente de contas legítimas.
 - **Reautenticação administrativa:** operações administrativas sensíveis (desativar produto e cancelar pedido) exigem confirmação recente de senha (`ADMIN_REAUTH_TTL`, padrão `300` segundos) via `POST admin.php` (`acao: reautenticar`), sempre validada no servidor.
 
 ## 2. Cabeçalhos HTTP de segurança
@@ -39,7 +47,13 @@ Configurados no `Dockerfile` (Apache `mod_headers`) e nos endpoints PHP:
 - **Armazenamento no navegador:**
   - `localStorage` guarda apenas o carrinho local (`sacola`), favoritos de visitante (removidos ao entrar/sair), resumos locais da versão portátil offline e um marcador técnico `{ tipo, ts }` para sincronizar logout entre abas. Senhas, tokens de sessão, endereços e dados administrativos nunca são salvos em `localStorage`, `sessionStorage` ou `IndexedDB`.
   - O Service Worker (`public/sw.js`) faz cache exclusivamente de arquivos estáticos públicos (CSS, JS, SVGs, ícones e `offline.html`). Endpoints PHP e respostas dinâmicas nunca entram no `Cache Storage`.
-- **Exclusão de conta pelo cliente:** clientes podem excluir a própria conta em `#conta` digitando `EXCLUIR` e confirmando a senha atual. A operação é atômica: anonimiza `pedidos.endereco_resumo`, remove endereços, favoritos e cadastro do usuário, e encerra a sessão. Contas administrativas são bloqueadas de exclusão via interface pública (`HTTP 403`).
+- **Exclusão de conta pelo cliente e política de retenção:**
+  - Clientes podem excluir a própria conta em `#conta` digitando `EXCLUIR` e confirmando a senha atual (`POST conta.php`, `acao: excluir_conta`).
+  - **Removidos imediatamente:** registro do usuário (`usuarios`), todos os endereços (`enderecos`) e todos os favoritos (`favoritos`).
+  - **Preservados de forma anonimizada:** histórico de pedidos simulados (`pedidos` e `itens_pedido`), com `usuario_id = NULL`, `endereco_id = NULL` e `endereco_resumo` substituído por `'Endereço removido após exclusão da conta'`.
+  - **Mensagens de contato (`contatos`):** **não** são excluídas automaticamente por coincidência de e-mail, pois o formulário público não exige autenticação e a exclusão automática por e-mail permitiria que terceiros apagassem registros de atendimento alheios. Solicitações de revisão ou remoção exigem referência ao protocolo via `#contato`.
+  - **Backups:** dumps históricos anteriores permanecem protegidos conforme a política de retenção/rotação local descrita em `docs/backup.md` até expiração ou substituição.
+  - **Proteção administrativa:** contas com `papel = 'admin'` são bloqueadas na interface e no servidor (`HTTP 403`) contra exclusão pública. Privilégios mínimos exigidos para o recurso no `nexo_app`: `DELETE` exclusivamente em `enderecos` e `usuarios` (além de `favoritos`), mantendo `pedidos`, `itens_pedido`, `contatos`, `produtos` e `categorias` sem `DELETE`.
 
 ## 4. Proteção de backups e configurações
 
@@ -76,7 +90,7 @@ Se qualquer credencial, arquivo `.env` ou dado pessoal for exposto em commit, lo
 
 ## 7. Limitações conhecidas
 
-- **Rate limiting em arquivo local (`/tmp`):** funciona por instância do contêiner; em cenários com múltiplas réplicas horizontais ou reinício de contêiner no plano gratuito do Render, os contadores locais são reiniciados.
+- **Armazenamento temporário do rate limit (`/tmp`):** os contadores de limite por IP e atraso progressivo por conta ficam em arquivos JSON no diretório temporário local da instância. Em cenários com múltiplas réplicas horizontais ou após reinício/redeploy do contêiner no plano gratuito do Render, os contadores são zerados; em uma escala futura com múltiplas instâncias, o mecanismo deve migrar para armazenamento compartilhado (ex.: Redis ou tabela dedicada).
 - **Sessões em disco PHP:** sujeitas ao ciclo de vida do contêiner (um redeploy encerra sessões ativas, exigindo novo login).
 - **TiDB Cloud Starter:** não aplica privilégios por coluna (`mysql.columns_priv`); o controle de colunas em `usuarios` é aplicado no SGBD em MySQL 8.4 e reforçado na camada de repositório PDO em ambos os bancos.
 - **Versão portátil (`dist/Nexo.html`):** executada via `file://`, não utiliza sessões PHP, cabeçalhos HTTP Apache nem banco de dados; destina-se exclusivamente à navegação e simulação local demonstrativa.

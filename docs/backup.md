@@ -19,6 +19,18 @@ age -p -o ../backups/nexo-completo.sql.age ../backups/nexo-completo.sql
 gpg --symmetric --cipher-algo AES256 --output ../backups/nexo-completo.sql.gpg ../backups/nexo-completo.sql
 ```
 
+### Proteção local por sistema operacional e recuperação
+
+- **Linux / macOS:** restrinja diretório e arquivos com `chmod 700 ../backups && chmod 600 ../backups/*.sql ../backups/*.sha256`.
+- **Windows (NTFS):** restrinja a pasta externa de backups exclusivamente ao seu usuário local, desativando herança de permissões genéricas:
+
+```powershell
+icacls "E:\Nexos\backups-nexo" /inheritance:r /grant:r "${env:USERNAME}:(OI)(CI)F"
+```
+
+- **Recuperação de backup criptografado:** descriptografe em diretório temporário restrito (`age -d -o ...` ou `gpg -d -o ...`), valide o checksum com `php banco/backup.php --verificar=...`, restaure com `banco/restaurar.php` e remova o arquivo `.sql` descriptografado temporário ao concluir.
+- **Retenção e rotação:** mantenha apenas as cópias necessárias para recuperação (ex.: último backup pré-migração e cópias periódicas recentes) e descarte backups antigos obsoletos para reduzir exposição de dados históricos.
+
 ## Exportação lógica (`banco/backup.php`)
 
 ### Backup completo (estrutura + dados)

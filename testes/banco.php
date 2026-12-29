@@ -534,6 +534,58 @@ try {
     );
     exigir($userRepoSec->buscarPorId($idB) !== null, 'Exclusão de A não deve afetar cliente B');
     echo "12. Segurança de sessão (timeout, sessao_versao, rehash) e exclusão segura de conta OK\n";
+
+    // 13. Identificação segura de IP (proxies confiáveis) e limitação/backoff de login
+    putenv('TRUSTED_PROXIES=none');
+    exigir(
+        ip_requisicao([
+            'REMOTE_ADDR' => '198.51.100.25',
+            'HTTP_X_FORWARDED_FOR' => '203.0.113.99',
+            'HTTP_TRUE_CLIENT_IP' => '203.0.113.88',
+        ]) === '198.51.100.25',
+        'Cabeçalhos encaminhados devem ser ignorados quando TRUSTED_PROXIES=none'
+    );
+
+    putenv('TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12');
+    exigir(
+        ip_requisicao([
+            'REMOTE_ADDR' => '10.20.30.40',
+            'HTTP_TRUE_CLIENT_IP' => '198.51.100.77',
+            'HTTP_X_FORWARDED_FOR' => '1.1.1.1, 198.51.100.77, 172.16.5.4',
+        ]) === '198.51.100.77',
+        'Proxy confiável deve priorizar True-Client-IP válido'
+    );
+    exigir(
+        ip_requisicao([
+            'REMOTE_ADDR' => '10.20.30.40',
+            'HTTP_X_FORWARDED_FOR' => '203.0.113.1, 198.51.100.55, 172.16.5.4',
+        ]) === '198.51.100.55',
+        'X-Forwarded-For deve percorrer da direita para a esquerda descartando proxies confiáveis (anti-spoofing)'
+    );
+    exigir(
+        ip_requisicao([
+            'REMOTE_ADDR' => '198.51.100.90',
+            'HTTP_X_FORWARDED_FOR' => '203.0.113.1',
+        ]) === '198.51.100.90',
+        'REMOTE_ADDR fora da lista de proxies confiáveis não deve aceitar X-Forwarded-For'
+    );
+    putenv('TRUSTED_PROXIES');
+
+    // Backoff progressivo independente por conta (nunca bloqueio permanente)
+    $emailBackoff = 'backoff.teste.' . bin2hex(random_bytes(4)) . '@exemplo.invalid';
+    login_limpar_falhas_conta($emailBackoff);
+    $t0 = time();
+    exigir(login_registrar_falha_conta($emailBackoff, $t0) === 0, '1ª falha não deveria atrasar');
+    exigir(login_registrar_falha_conta($emailBackoff, $t0) === 0, '2ª falha não deveria atrasar');
+    exigir(login_registrar_falha_conta($emailBackoff, $t0) === 0, '3ª falha não deveria atrasar');
+    $atraso4 = login_registrar_falha_conta($emailBackoff, $t0);
+    $atraso5 = login_registrar_falha_conta($emailBackoff, $t0);
+    exigir($atraso4 === 2 && $atraso5 === 4, "Atrasos progressivos esperados 2s e 4s, obteve {$atraso4}s e {$atraso5}s");
+    exigir(login_espera_restante_conta($emailBackoff, $t0 + 1) === 3, 'Espera restante durante backoff incorreta');
+    exigir(login_espera_restante_conta($emailBackoff, $t0 + 10) === 0, 'Conta não deve ficar bloqueada permanentemente após fim do atraso');
+    login_limpar_falhas_conta($emailBackoff);
+    exigir(login_espera_restante_conta($emailBackoff, $t0) === 0, 'Limpeza após sucesso falhou');
+    echo "13. Proxies confiáveis (anti-spoofing IP) e backoff progressivo por conta OK\n";
 } finally {
     limpar_dados_teste($db, $ipTesteHash);
 }

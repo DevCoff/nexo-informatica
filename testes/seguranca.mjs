@@ -223,23 +223,42 @@ try {
     await pageA1Tab2.close();
     console.log('4. Sincronização de logout entre abas, proteção do botão Voltar e localStorage limpo OK');
 
-    // 5. Logout sem conexão: bloqueia área privada localmente e exibe aviso pendente (sem falsa confirmação)
+    // 5. Logout sem conexão: bloqueia área privada localmente, mantém bloqueio após reload/reabertura e conclui ao reconectar
     await entrar(pageA1, emailA, senhaNova);
     await ctxA1.setOffline(true);
     await pageA1.click('#conta-sair');
     await pageA1.waitForSelector('#conta-logout-pendente', { timeout: 10000 });
     const avisoOffline = await pageA1.locator('#conta-logout-pendente').textContent();
-    exigir(avisoOffline && avisoOffline.includes('pendente') || avisoOffline.includes('conexão'), `Aviso de logout pendente ausente: ${avisoOffline}`);
+    exigir(avisoOffline && (avisoOffline.includes('pendente') || avisoOffline.includes('conexão')), `Aviso de logout pendente ausente: ${avisoOffline}`);
     const bodyOffline = await pageA1.locator('main').textContent();
     exigir(!bodyOffline.includes('Rua Privada A'), 'Endereço privado ainda visível após logout offline');
 
-    // Reconecta e conclui logout pendente com confirmação do servidor
+    // Garante que a flag local de logout pendente não armazena tokens nem dados pessoais
+    const flagDump = await pageA1.evaluate(() => ({
+      flag: localStorage.getItem('nexo-logout-pendente'),
+      tudo: JSON.stringify(localStorage)
+    }));
+    exigir(flagDump.flag === '1', `Flag de logout pendente deveria ser '1', obteve: ${flagDump.flag}`);
+    exigir(!flagDump.tudo.includes(emailA) && !flagDump.tudo.includes(senhaNova) && !flagDump.tudo.includes('Rua Privada A'), 'Dados pessoais vazados durante logout pendente');
+
+    // Simula fechamento de aba e abertura de nova aba enquanto logout ainda está pendente (com rede bloqueada para conta.php)
     await ctxA1.setOffline(false);
-    await pageA1.click('#conta-retentar-logout');
-    await pageA1.waitForFunction(() => !document.querySelector('#conta-logout-pendente'), null, { timeout: 10000 });
-    const posRetry = await pageA1.evaluate(async () => (await fetch('conta.php', { credentials: 'same-origin' })).json());
+    await ctxA1.route('**/conta.php', route => route.abort('failed'));
+    const pageReaberta = await ctxA1.newPage();
+    await pageReaberta.goto(`${BASE}/#conta`, { waitUntil: 'networkidle' });
+    await pageReaberta.waitForSelector('#conta-logout-pendente', { timeout: 10000 });
+    const textoReaberta = await pageReaberta.locator('main').textContent();
+    exigir(!textoReaberta.includes('Rua Privada A') && !textoReaberta.includes('Cliente Sec A'), 'Área privada vazou ao recarregar/reabrir com logout pendente');
+    await ctxA1.unroute('**/conta.php');
+
+    // Ao recarregar com rede restabelecida (ou clicar em retentar), conclui o encerramento no servidor e remove a flag
+    await pageReaberta.reload({ waitUntil: 'networkidle' });
+    await pageReaberta.waitForSelector('#form-login', { timeout: 10000 });
+    await pageReaberta.waitForFunction(() => localStorage.getItem('nexo-logout-pendente') === null, null, { timeout: 10000 });
+    const posRetry = await pageReaberta.evaluate(async () => (await fetch('conta.php', { credentials: 'same-origin' })).json());
     exigir(posRetry.autenticado === false, 'Logout pendente não foi confirmado no servidor após reconexão');
-    console.log('5. Logout offline com bloqueio local imediato, aviso pendente e retentativa OK');
+    await pageReaberta.close();
+    console.log('5. Logout offline com bloqueio persistente em reload/reabertura, flag sem dados pessoais e conclusão ao reconectar OK');
 
     // 6. Exclusão segura da própria conta pelo cliente A via UI (reautenticação + EXCLUIR)
     await entrar(pageA1, emailA, senhaNova);
