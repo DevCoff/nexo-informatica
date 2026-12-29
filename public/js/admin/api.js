@@ -60,11 +60,11 @@
     const dash = await apiGet({ acao: 'dashboard' });
     if (!ehGeracaoAtual(g)) return { obsoleto: true };
     if (dash.status === 401) {
-      limparEstado();
+      limparEstado(true);
       return { acesso: 401, mensagem: dash.dados?.mensagem || 'Entre com uma conta de administrador para acessar o painel.' };
     }
     if (dash.status === 403) {
-      limparEstado();
+      limparEstado(true);
       return { acesso: 403, mensagem: 'Acesso restrito a administradores.' };
     }
     if (dash.status !== 200 || !dash.dados?.ok) {

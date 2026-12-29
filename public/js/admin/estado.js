@@ -51,8 +51,9 @@
     return true;
   }
 
-  function limparEstado() {
-    proximaGeracao();
+  function limparEstado(manterGeracao = false) {
+    if (manterGeracao) cancelarDebounce();
+    else proximaGeracao();
     estadoAdmin.csrf = '';
     estadoAdmin.metricas = null;
     estadoAdmin.lista = { itens: [], total: 0, pagina: 1, total_paginas: 1 };
