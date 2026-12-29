@@ -43,7 +43,10 @@ A ordem de carregamento é centralizada em `public/js/manifesto-scripts.json` e 
 | `public/js/pedidos/` | Comunicação e guarda de sessão/idempotência (`api.js`), endereços (`enderecos.js`), checkout simulado (`checkout.js`), histórico (`historico.js`) e fachada (`index.js`). | `window.NexoPedidos` |
 | `public/js/admin/` | Estado e guarda de geração (`estado.js`), API e reautenticação (`api.js`), dashboard (`painel.js`), CRUD de produtos (`produtos.js`), gestão de pedidos (`pedidos.js`), clientes (`clientes.js`), atendimento (`atendimento.js`) e fachada (`index.js`). | `window.NexoAdmin` |
 | `public/js/pwa.js` e `public/sw.js` | Registro do Service Worker (somente ativos estáticos públicos), barra de conectividade, detecção de instalação e página `public/offline.html`. | `window.NexoPwa` |
-| `public/loja.js` | Roteamento por hash (`#inicio`, `#catalogo`, `#carrinho`, `#revisao`, `#pedidos`, `#salvos`, `#conta`, `#admin`, institucionais), catálogo, modal de produto, carrinho local (`nexo-v1`) e inicialização. *(Em divisão incremental para `public/js/catalogo/` na Milestone 06C.)* | `window.NexoAvisar`, `window.NexoRecarregarCatalogo` |
+| `public/js/catalogo/vitrine.js` | Ícones SVG próprios, cards, grade, banner de destaque, normalização, busca, filtros e atalhos de categorias. | `window.NexoVitrine` |
+| `public/js/catalogo/detalhe.js` | Modal de detalhes do produto, controle de quantidade frente ao estoque e restauração de foco. | `window.NexoDetalhe` |
+| `public/js/catalogo/carrinho.js` | Persistência local (`nexo-v1`), totais, sincronização de estoque, consumo parcial de itens confirmados (`consumirItens`) e fluxo offline. | `window.NexoCarrinho` |
+| `public/loja.js` | Orquestrador da SPA: roteamento por hash (`#inicio`, `#catalogo`, `#carrinho`, `#revisao`, `#pedidos`, `#salvos`, `#conta`, `#admin`, institucionais), eventos globais, integração por hooks e inicialização (`carregar`). | `window.NexoAvisar`, `window.NexoRecarregarCatalogo` |
 
 ### Backend (`public/*.php`, `src/` e `banco/`)
 
@@ -63,15 +66,17 @@ Exemplo do fluxo de confirmação de pedido simulado (`POST /pedidos.php`):
 2. **Endpoint (`public/pedidos.php`):** aplica cabeçalhos `no-store`, exige usuário autenticado e ativo, valida o token CSRF e repassa o payload ao serviço.
 3. **Serviço (`src/servicos/PedidoServico.php`):** valida endereço pertencente ao usuário, verifica idempotência (mesma chave + mesmo conteúdo devolve o pedido já criado; mesma chave + conteúdo diferente devolve HTTP `409`), recalcula preços unitários e total exclusivamente a partir do banco em centavos e abre transação PDO.
 4. **Repositório (`src/repositorios/PedidoRepositorio.php`):** bloqueia linhas de estoque (`FOR UPDATE`), verifica disponibilidade real, grava `pedidos` + `itens_pedido` com snapshot do endereço e preço unitário e debita o estoque somente quando a simulação é aprovada. Em qualquer falha executa `rollBack()`.
-5. **Retorno ao navegador:** ao receber `201` (ou replay idempotente), o frontend limpa a sacola local, descarta a chave retida e recarrega o catálogo para refletir o estoque atualizado — mesmo que a resposta chegue atrasada após o usuário mudar de rota, respeitando sempre o isolamento de sessão em caso de logout.
+5. **Retorno ao navegador:** ao receber `201` (ou replay idempotente `200`/`201` com `aprovado: true`), o frontend libera a chave apenas se ainda corresponder ao checkout em curso, deduplica confirmações já processadas por `chave_idempotencia`/`pedido.codigo` (evitando descontar duas vezes em respostas repetidas), consome da sacola apenas as quantidades efetivamente confirmadas via `NexoCarrinho.consumirItens` (preservando novos produtos ou aumentos de quantidade feitos enquanto a resposta estava atrasada) e recarrega o catálogo para refletir o estoque real — sempre respeitando o isolamento de sessão em caso de logout.
 
 ## Dependências entre módulos e prevenção de ciclos
 
 As dependências no frontend são estritamente unidirecionais, seguindo a ordem declarada em `public/js/manifesto-scripts.json`:
 
 ```text
-js/comum/*  ──►  institucional.js, contato.js, conta/*, pedidos/*, admin/*, pwa.js  ──►  loja.js
+js/comum/*  ──►  institucional.js, contato.js, conta/*, pedidos/*, admin/*, pwa.js, js/catalogo/*  ──►  loja.js
 ```
+
+Dentro de `public/js/catalogo/`, `detalhe.js` e `carrinho.js` dependem apenas de `js/comum/formato.js` e `js/catalogo/vitrine.js`, mantendo o grafo acíclico.
 
 - Módulos de domínio (`conta/`, `pedidos/`, `admin/`) **não** importam nem chamam `loja.js` diretamente.
 - A integração de volta para a loja ocorre por **callbacks explícitos (hooks)** passados por `loja.js` ao montar cada tela (ex.: `limparSacola`, `recarregarCatalogo`, `aoEntrar`, `aoSair`, `registrarLimpezaAoSair`).
@@ -84,7 +89,7 @@ js/comum/*  ──►  institucional.js, contato.js, conta/*, pedidos/*, admin/*
 | --- | --- |
 | Cores, tipografia, espaçamento, responsividade ou animações | `public/estilo.css` |
 | Catálogo inicial de exemplo (50 itens) ou ilustrações SVG | `public/produtos.json`, `public/img/*.svg` e `ferramentas/ilustracoes.py` |
-| Busca, filtros, cards, modal de produto ou carrinho local | `public/loja.js` (e módulos em `public/js/catalogo/` conforme evolução da 06C) |
+| Busca, filtros, cards, modal de produto ou carrinho local | `public/js/catalogo/vitrine.js`, `detalhe.js`, `carrinho.js` e orquestração em `public/loja.js` |
 | Páginas Sobre, FAQ, Privacidade ou formulário de contato | `public/js/institucional.js`, `public/js/contato.js`, `public/contato.php`, `src/servicos/ContatoServico.php` |
 | Cadastro, login, sessão, CSRF, perfil, troca de senha ou exclusão de conta | `public/js/conta/`, `public/conta.php`, `src/sessao.php`, `src/servicos/AutenticacaoServico.php` |
 | Endereços, checkout simulado, idempotência ou histórico de pedidos | `public/js/pedidos/`, `public/enderecos.php`, `public/pedidos.php`, `src/servicos/PedidoServico.php` |
@@ -114,7 +119,7 @@ O script `montar.mjs` gera um único arquivo autocontido (`dist/Nexo.html`) para
 1. Lê `public/produtos.json` e converte os 16 SVGs de `public/img/` em data URIs (`data:image/svg+xml;base64,...`).
 2. Concatena todos os scripts listados em `public/js/manifesto-scripts.json` na ordem oficial.
 3. Embute `public/estilo.css` em `<style>`, remove referências externas de manifesto/scripts e marca `<body data-modo="portatil">`.
-4. Substitui o `fetch` inicial do catálogo pelos dados JSON embutidos e troca as referências `img/*.svg` pelas strings base64 correspondentes.
+4. Substitui o `fetch` inicial do catálogo em `public/loja.js` pelos dados JSON embutidos e troca as referências `img/*.svg` em `public/js/catalogo/vitrine.js` pelas strings base64 correspondentes.
 
 No modo portátil (`data-modo="portatil"`):
 - O Service Worker não é registrado (`pwa.js` ignora `file://` e modo portátil).
