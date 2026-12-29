@@ -39,11 +39,20 @@ O contêiner também respeita a variável de ambiente `PORT` e faz bind em `0.0.
 
 ## Usando MySQL
 
-Crie uma base vazia chamada `nexo` com UTF-8 (utf8mb4). Habilite o driver PDO MySQL e defina no ambiente do terminal as variáveis `DB_HOST`, `DB_USER` e `DB_PASSWORD`. Para mudar a porta ou o nome da base, use `DB_PORT` e `DB_NAME`.
+A estrutura relacional completa fica em `banco/` (documentada em `banco/README.md`) e o acesso aos dados é separado em `src/repositorios/` e `src/servicos/`.
 
-Rode `php banco/importar.php` com uma conta autorizada a criar a tabela e inserir produtos. O script preserva os registros já cadastrados. Inicie o servidor com uma conta que tenha apenas permissão de leitura. Abra a raiz do site, que usa `index.php`, e confira se a página consulta `catalogo.php`. Acessar `index.html` diretamente abre a versão estática.
+Crie uma base vazia chamada `nexo` com UTF-8 (`utf8mb4`), habilite o driver `pdo_mysql` e configure as variáveis indicadas em `.env.example` (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` e, em conexões externas, `DB_SSL`, `DB_SSL_CA` e `DB_SSL_VERIFY`).
 
-Nesta etapa o MySQL serve apenas o catálogo. A simulação de compra não altera o estoque no servidor.
+Rode `php banco/importar.php` com uma conta autorizada a criar as tabelas e inserir o catálogo inicial. O script aplica `banco/schema.sql` e preserva os registros já cadastrados em execuções futuras. Para validar o banco localmente:
+
+```sh
+php banco/importar.php
+php testes/banco.php
+```
+
+Com o banco configurado, `index.php` passa a consultar `catalogo.php` e o formulário de contato (`contato.php`) grava as mensagens na tabela `contatos` com protocolo único, bloqueio de duplicidade e limite de envios. Se o banco configurado estiver indisponível, o servidor responde com HTTP `503` sem expor detalhes internos nem substituir silenciosamente o catálogo por dados antigos.
+
+Sem configurar `DB_HOST`, a aplicação continua funcionando normalmente com o catálogo de exemplo em `public/produtos.json` e o contato informa que o armazenamento está indisponível.
 
 ## Testes
 
