@@ -27,7 +27,7 @@ Guia objetivo para desenvolvedores humanos e assistentes de IA trabalharem no pr
 - `public/js/catalogo/`: módulos do catálogo, modal de produto e carrinho local (`vitrine.js`, `detalhe.js`, `carrinho.js`) expondo `window.NexoVitrine`, `window.NexoDetalhe` e `window.NexoCarrinho`.
 - `public/loja.js`: inicialização, roteador por hash, eventos da interface e integração entre catálogo, conta, pedidos e admin.
 - `public/*.php`: endpoints JSON (`catalogo.php`, `contato.php`, `conta.php`, `favoritos.php`, `enderecos.php`, `pedidos.php`, `admin.php`).
-- `src/sessao.php`: sessão PHP, CSRF, timeouts de inatividade, proxies confiáveis (`TRUSTED_PROXIES`), limite por IP e backoff por conta.
+- `src/sessao.php` e `src/sessao/`: ponto de entrada e módulos especializados de rede/proxies (`rede.php`), ciclo de sessão (`ciclo.php`), CSRF (`csrf.php`), reautenticação admin (`autorizacao.php`) e limitação de login (`limite_login.php`).
 - `src/repositorios/` e `src/servicos/`: acesso PDO e regras de negócio separadas por domínio (`src/repositorios/admin/` divide o domínio administrativo em indicadores, produtos, clientes, atendimento, pedidos e paginação sob a fachada `AdminRepositorio.php`).
 - `banco/`: `schema.sql`, `migrations/`, `conexao.php`, `importar.php`, `admin.php`, `backup.php`, `restaurar.php`, `docker/`.
 - `docs/`: documentação técnica (`arquitetura.md`, `backup.md`, `manutencao.md`, `migracao.md`, `pwa.md`, `seguranca.md`).
@@ -56,6 +56,7 @@ node montar.mjs
 node testes/logica.mjs
 node testes/monitor.mjs
 find banco src public testes -name '*.php' -print0 | xargs -0 -n1 php -l
+php testes/sessao.php
 APP_ENV=test DB_NAME=nexo_test php testes/banco.php
 APP_ENV=test DB_NAME=nexo_test php testes/concorrencia.php
 python testes/loja.py
