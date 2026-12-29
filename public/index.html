@@ -12,7 +12,7 @@
 <header><div class="linha">
 <button id="abrir" aria-label="Abrir menu" aria-controls="menu" aria-expanded="false" aria-haspopup="dialog" data-icon="menu"></button>
 <a class="marca" href="#inicio" aria-label="Nexo Informática, início"><i></i>nexo</a>
-<label class="busca"><span data-icon="buscar"></span><input type="search" id="busca" aria-label="Buscar produtos" placeholder="Buscar na Nexo"></label>
+<label class="busca"><span data-icon="buscar"></span><input type="search" id="busca" aria-label="Buscar produtos" placeholder="Buscar na Nexo" enterkeyhint="search" autocomplete="off"></label>
 <nav aria-label="Menu principal">
 <a href="#inicio" data-icon="inicio">Início</a><a href="#catalogo" data-icon="catalogo">Produtos</a>
 <a href="#salvos" data-icon="salvos">Favoritos</a><a href="#carrinho" data-icon="carrinho">Carrinho <b id="itens">0</b></a>
@@ -35,6 +35,6 @@
 <main id="conteudo"></main>
 <footer><strong>Nexo Informática</strong> · Loja fictícia para fins acadêmicos<br><a href="#sobre">Sobre a loja</a> <a href="#pedidos">Meus pedidos de teste</a></footer>
 <dialog id="detalhe" aria-label="Detalhes do produto"></dialog>
-<div id="aviso" role="status"></div>
+<div id="aviso" role="status" aria-live="polite" aria-atomic="true"></div>
 <noscript>Ative o JavaScript para usar a loja.</noscript>
 </body></html>

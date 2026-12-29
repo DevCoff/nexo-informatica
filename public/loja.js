@@ -26,9 +26,16 @@ function icone(nome) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${caminhos[nome]}"/></svg>`;
 }
 document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin',icone(el.dataset.icon)));
-let produtos = [], categorias = [], categoria = '', ordem = '', timer;
+let produtos = [], categorias = [], categoria = '', ordem = '', timer, focoModal = null;
 const estado = {sacola:{}, favoritos:[], pedidos:[]};
-try { Object.assign(estado, JSON.parse(localStorage.getItem('nexo-v1'))); } catch {}
+try {
+  const salvo = JSON.parse(localStorage.getItem('nexo-v1'));
+  if (salvo && typeof salvo === 'object') {
+    if (salvo.sacola && typeof salvo.sacola === 'object' && !Array.isArray(salvo.sacola)) estado.sacola = salvo.sacola;
+    if (Array.isArray(salvo.favoritos)) estado.favoritos = salvo.favoritos.filter(Number.isInteger);
+    if (Array.isArray(salvo.pedidos)) estado.pedidos = salvo.pedidos;
+  }
+} catch {}
 const rota = () => location.hash.slice(1) || 'inicio';
 const lista = () => produtos.filter(p => estado.sacola[p.id] > 0);
 const total = () => lista().reduce((s,p) => s + p.centavos * estado.sacola[p.id], 0);
@@ -100,7 +107,10 @@ function pedidos() {
   painel('Pedidos de teste',estado.pedidos.map(p=>`<strong>${texto(p.data)} · ${dinheiro(p.total)}</strong><p>${texto(p.resumo)}</p>`).join('')||'<p>Nenhum pedido simulado neste navegador.</p>');
 }
 function render() {
-  document.querySelectorAll('nav a').forEach(a=>a.setAttribute("aria-current",a.hash==="#"+rota()?"page":"false"));
+  document.querySelectorAll('nav a, #menu a[href^="#"]').forEach(a=>{
+    if (a.hash === '#' + rota()) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
   switch(rota()) {
     case 'catalogo': return catalogo();
     case 'carrinho': return carrinho();
@@ -116,6 +126,7 @@ function render() {
 }
 function alterar(id,delta) {
   const produto = produtos.find(p=>p.id===id);
+  if (!produto) return;
   const qtd = (estado.sacola[id]||0)+delta;
   if (!Number.isInteger(qtd)) return;
   if (qtd>produto.estoque) return avisar('Limite em estoque: '+produto.estoque);
@@ -125,11 +136,19 @@ function alterar(id,delta) {
   if (rota()==='carrinho') carrinho();
   else avisar('Produto adicionado ao carrinho');
 }
+function clicouFora(dialogo, e) {
+  if (e.target !== dialogo || (!e.clientX && !e.clientY)) return false;
+  const r = dialogo.getBoundingClientRect();
+  return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+}
 abrir.onclick = () => {
   menu.showModal();
   abrir.setAttribute('aria-expanded','true');
 };
-menu.onclose = () => abrir.setAttribute('aria-expanded','false');
+menu.onclose = () => {
+  abrir.setAttribute('aria-expanded','false');
+  abrir.focus?.();
+};
 $('#fechar-menu').onclick = () => menu.close();
 menu.onclick = e => {
   const link = e.target.closest('a');
@@ -138,7 +157,14 @@ menu.onclick = e => {
     if (link.hash === '#catalogo') escolherCategoria('');
     else if (link.hash === location.hash) window.scrollTo(0,0);
   }
-  if (e.target === menu && e.clientX >= menu.getBoundingClientRect().right) menu.close();
+  if (clicouFora(menu, e)) menu.close();
+};
+modal.onclick = e => {
+  if (clicouFora(modal, e)) modal.close();
+};
+modal.onclose = () => {
+  if (focoModal?.isConnected) focoModal.focus?.();
+  focoModal = null;
 };
 
 function escolherCategoria(nome) {
@@ -154,7 +180,9 @@ document.addEventListener('click', e=>{
   const d = botao.dataset;
   if(d.ver) {
     const p = produtos.find(p=>p.id===Number(d.ver));
-    modal.innerHTML=`<button class="fechar" aria-label="Fechar" data-fechar>✕</button>${foto(p)}<small>${texto(p.categoria)}</small>
+    if (!p) return;
+    focoModal = botao;
+    modal.innerHTML=`<button class="fechar" autofocus aria-label="Fechar" data-fechar>✕</button>${foto(p)}<small>${texto(p.categoria)}</small>
     <h2>${texto(p.nome)}</h2><p>${texto(p.descricao)}<br>${p.estoque} em estoque</p>
     <strong class="preco">${dinheiro(p.centavos)}</strong><button class="principal" data-add="${p.id}">Adicionar ao carrinho</button>`;
     modal.showModal();
@@ -176,7 +204,14 @@ document.addEventListener('click', e=>{
     estado.sacola={}; salvar(); location.hash='pedidos';
   }
 });
-busca.oninput=()=>{ if(!produtos.length) return;  if(rota()!=="catalogo") location.hash="catalogo"; else {catalogo();window.scrollTo(0,0);} };
+busca.oninput=()=>{ if(!produtos.length) return; if(rota()!=="catalogo") location.hash="catalogo"; else {catalogo();window.scrollTo(0,0);} };
+busca.onkeydown=e=>{
+  if(e.key==='Enter'){
+    e.preventDefault();
+    if(produtos.length && rota()!=='catalogo') location.hash='catalogo';
+    busca.blur();
+  }
+};
 tela.onchange=e=>{
   categoria=$('#categoria').value; ordem=$('#ordem').value;catalogo();
   $('#'+e.target.id).focus();
@@ -192,7 +227,11 @@ async function carregar(){
     if(!res.ok) throw Error();
     produtos=await res.json();
     categorias=[...new Set(produtos.map(p=>p.categoria))];
-    for(const p of lista()) estado.sacola[p.id]=Math.min(p.estoque,estado.sacola[p.id]);
+    for(const id of Object.keys(estado.sacola)){
+      const p=produtos.find(item=>item.id===Number(id));
+      if(!p || p.estoque<=0 || estado.sacola[id]<=0) delete estado.sacola[id];
+      else estado.sacola[id]=Math.min(p.estoque,estado.sacola[id]);
+    }
     $('#atalhos').innerHTML=categorias.map(c=>
       `<button data-cat="${texto(c)}">${icone(c)}${texto(c)}<span>${produtos.filter(p=>p.categoria===c).length}</span></button>`
     ).join('');
