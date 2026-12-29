@@ -9,11 +9,13 @@ for (const {imagem} of JSON.parse(dados)) {
 const scripts = JSON.parse(ler('js/manifesto-scripts.json'));
 const blocos = scripts.map(rel => {
   const codigo = ler(rel);
+  if (rel === 'js/catalogo/vitrine.js') {
+    return codigo
+      .replace('img/${encodeURIComponent(p.imagem)}.svg','${imagens[p.imagem]}')
+      .replaceAll('img/fone.svg','${imagens.fone}');
+  }
   if (rel !== 'loja.js') return codigo;
-  return codigo
-    .replace('img/${encodeURIComponent(p.imagem)}.svg','${imagens[p.imagem]}')
-    .replaceAll('img/fone.svg','${imagens.fone}')
-    .replace(/const res=await fetch[\s\S]*?produtos=await res.json\(\);/,'produtos='+dados+';');
+  return codigo.replace(/const res=await fetch[\s\S]*?produtos=await res.json\(\);/,'produtos='+dados+';');
 });
 const pagina = ler('index.html')
   .replace('<link rel="stylesheet" href="estilo.css">',()=>'<style>'+ler('estilo.css')+'</style>')

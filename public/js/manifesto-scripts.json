@@ -23,5 +23,8 @@
   "js/admin/atendimento.js",
   "js/admin/index.js",
   "js/pwa.js",
+  "js/catalogo/vitrine.js",
+  "js/catalogo/detalhe.js",
+  "js/catalogo/carrinho.js",
   "loja.js"
 ]
