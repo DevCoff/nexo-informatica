@@ -1,4 +1,4 @@
-FROM php:8.3-apache
+FROM php:8.3.38-apache-bookworm
 RUN docker-php-ext-install pdo_mysql
 COPY banco/ /var/www/banco/
 COPY src/ /var/www/src/
