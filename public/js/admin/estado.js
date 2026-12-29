@@ -29,6 +29,7 @@
   };
 
   let timerDebounce = null;
+  let geracao = 0;
 
   function cancelarDebounce() {
     if (timerDebounce !== null) {
@@ -37,8 +38,21 @@
     }
   }
 
-  function limparEstado() {
+  function proximaGeracao() {
     cancelarDebounce();
+    return ++geracao;
+  }
+
+  function ehGeracaoAtual(g, container) {
+    if (g !== geracao) return false;
+    if (root.NexoConta?.estaLogoutPendente?.()) return false;
+    if (typeof location !== 'undefined' && location.hash !== '#admin') return false;
+    if (container && container.isConnected === false) return false;
+    return true;
+  }
+
+  function limparEstado() {
+    proximaGeracao();
     estadoAdmin.csrf = '';
     estadoAdmin.metricas = null;
     estadoAdmin.lista = { itens: [], total: 0, pagina: 1, total_paginas: 1 };
@@ -97,6 +111,9 @@
     dados: estadoAdmin,
     limparEstado,
     cancelarDebounce,
+    proximaGeracao,
+    geracaoAtual: () => geracao,
+    ehGeracaoAtual,
     renderPaginacao,
     vincularPaginacao,
     vincularBuscaDebounced

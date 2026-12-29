@@ -2,7 +2,7 @@
 (function (root) {
   const { escapar, dinheiro } = root.NexoFormato;
   const { aplicarErros } = root.NexoFormulario;
-  const { dados: estadoAdmin, renderPaginacao, vincularPaginacao, vincularBuscaDebounced } = root.NexoAdminInterno.estado;
+  const { dados: estadoAdmin, geracaoAtual, ehGeracaoAtual, renderPaginacao, vincularPaginacao, vincularBuscaDebounced } = root.NexoAdminInterno.estado;
   const { apiPost } = root.NexoAdminInterno.api;
 
   function formatarPrecoInput(centavos) {
@@ -135,12 +135,15 @@
 
   async function executarAlternarStatus(id, ativo, ctx) {
     if (estadoAdmin.ocupado) return;
+    const g = geracaoAtual();
     estadoAdmin.ocupado = true;
     try {
       const res = await apiPost({ acao: 'alternar_status', id, ativo });
+      if (!ehGeracaoAtual(g)) return;
       if (res.status === 200 && res.dados?.ok) {
         estadoAdmin.aviso = { tipo: 'sucesso', texto: res.dados.mensagem };
         await ctx.hooks.recarregarCatalogo();
+        if (!ehGeracaoAtual(g)) return;
         await ctx.recarregar();
       } else if (res.status === 403 && res.dados?.reautenticacao_necessaria) {
         estadoAdmin.reauthPendente = {

@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   const { escapar, formatarData } = root.NexoFormato;
-  const { dados: estadoAdmin, renderPaginacao, vincularPaginacao, vincularBuscaDebounced } = root.NexoAdminInterno.estado;
+  const { dados: estadoAdmin, geracaoAtual, ehGeracaoAtual, renderPaginacao, vincularPaginacao, vincularBuscaDebounced } = root.NexoAdminInterno.estado;
   const { apiPost } = root.NexoAdminInterno.api;
 
   const ROTULO_CONTATO = {
@@ -77,9 +77,11 @@
 
   async function salvarSituacaoContato(id, situacao, ctx) {
     if (estadoAdmin.ocupado) return;
+    const g = geracaoAtual();
     estadoAdmin.ocupado = true;
     try {
       const res = await apiPost({ acao: 'atualizar_contato', id, situacao });
+      if (!ehGeracaoAtual(g)) return;
       estadoAdmin.confirmarArquivar = null;
       if (res.status === 200 && res.dados?.ok) {
         if (res.dados.metricas) estadoAdmin.metricas = res.dados.metricas;

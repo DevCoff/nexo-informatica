@@ -27,8 +27,9 @@
         vincularNavegacao(container, ctx);
       },
       async recarregar() {
-        estado.cancelarDebounce();
-        const r = await api.carregarDados();
+        const g = estado.proximaGeracao();
+        const r = await api.carregarDados(g);
+        if (r.obsoleto || !estado.ehGeracaoAtual(g, container)) return;
         if (r.acesso !== 200) {
           container.innerHTML = painel.renderBloqueado('Acesso restrito', r.mensagem, r.acesso === 401);
           return;
@@ -76,7 +77,9 @@
     }
 
     container.innerHTML = '<section class="painel"><p>Verificando acesso administrativo...</p></section>';
-    const acesso = await api.carregarDados();
+    const g = estado.proximaGeracao();
+    const acesso = await api.carregarDados(g);
+    if (acesso.obsoleto || !estado.ehGeracaoAtual(g, container)) return;
     if (acesso.acesso !== 200) {
       container.innerHTML = painel.renderBloqueado('Acesso restrito', acesso.mensagem, acesso.acesso === 401);
       return;

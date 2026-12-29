@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   const { escapar, dinheiro, formatarData, ROTULO_PEDIDO, BADGE_PEDIDO, ROTULO_PAGAMENTO } = root.NexoFormato;
-  const { dados: estadoAdmin, renderPaginacao, vincularPaginacao, vincularBuscaDebounced } = root.NexoAdminInterno.estado;
+  const { dados: estadoAdmin, geracaoAtual, ehGeracaoAtual, renderPaginacao, vincularPaginacao, vincularBuscaDebounced } = root.NexoAdminInterno.estado;
   const { apiGet, apiPost } = root.NexoAdminInterno.api;
 
   function renderDetalhePedido(p, transicoes) {
@@ -81,14 +81,17 @@
 
   async function executarAtualizacaoPedido(id, novoStatus, ctx) {
     if (estadoAdmin.ocupado) return;
+    const g = geracaoAtual();
     estadoAdmin.ocupado = true;
     try {
       const res = await apiPost({ acao: 'atualizar_pedido', id, status: novoStatus });
+      if (!ehGeracaoAtual(g)) return;
       if (res.status === 200 && res.dados?.ok) {
         if (res.dados.metricas) estadoAdmin.metricas = res.dados.metricas;
         if (res.dados.pedido) estadoAdmin.pedidoDetalhe = res.dados.pedido;
         estadoAdmin.aviso = { tipo: 'sucesso', texto: res.dados.mensagem };
         if (res.dados.estoque_restituido_agora) await ctx.hooks.recarregarCatalogo();
+        if (!ehGeracaoAtual(g)) return;
         await ctx.recarregar();
       } else if (res.status === 403 && res.dados?.reautenticacao_necessaria) {
         estadoAdmin.reauthPendente = {
@@ -120,7 +123,9 @@
         estadoAdmin.carregandoPedidoDetalhe = true;
         ctx.desenhar();
 
+        const g = geracaoAtual();
         const res = await apiGet({ acao: 'pedido_detalhe', id });
+        if (!ehGeracaoAtual(g, container) || estadoAdmin.pedidoAberto !== id) return;
         estadoAdmin.carregandoPedidoDetalhe = false;
         if (res.status === 200 && res.dados?.ok) estadoAdmin.pedidoDetalhe = res.dados.pedido;
         else estadoAdmin.aviso = { tipo: 'erro', texto: res.dados?.mensagem || 'Não foi possível carregar os detalhes do pedido.' };

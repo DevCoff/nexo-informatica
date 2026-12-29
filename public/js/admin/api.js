@@ -2,7 +2,7 @@
 (function (root) {
   const { escapar } = root.NexoFormato;
   const { obterJson, enviarJson } = root.NexoHttp;
-  const { dados: estadoAdmin, limparEstado } = root.NexoAdminInterno.estado;
+  const { dados: estadoAdmin, limparEstado, ehGeracaoAtual } = root.NexoAdminInterno.estado;
 
   async function apiGet(params) {
     const qs = new URLSearchParams(params).toString();
@@ -20,37 +20,45 @@
     return { status, dados };
   }
 
-  async function carregarDadosAba() {
-    if (estadoAdmin.aba === 'produtos') {
+  async function carregarDadosAba(g) {
+    const aba = estadoAdmin.aba;
+    if (aba === 'produtos') {
       const f = estadoAdmin.filtros;
       const lista = await apiGet({ acao: 'produtos', q: f.q, categoria_id: f.categoria_id, status: f.status, estoque: f.estoque, pagina: f.pagina });
+      if (!ehGeracaoAtual(g)) return false;
       if (lista.status === 200 && lista.dados?.ok) estadoAdmin.lista = lista.dados;
-      return;
+      return true;
     }
-    if (estadoAdmin.aba === 'pedidos') {
+    if (aba === 'pedidos') {
       const f = estadoAdmin.filtrosPedidos;
       const lista = await apiGet({ acao: 'pedidos', q: f.q, status: f.status, pagina: f.pagina });
+      if (!ehGeracaoAtual(g)) return false;
       if (lista.status === 200 && lista.dados?.ok) estadoAdmin.listaPedidos = lista.dados;
       else estadoAdmin.aviso = { tipo: 'erro', texto: lista.dados?.mensagem || 'Não foi possível carregar os pedidos.' };
-      return;
+      return true;
     }
-    if (estadoAdmin.aba === 'clientes') {
+    if (aba === 'clientes') {
       const f = estadoAdmin.filtrosClientes;
       const lista = await apiGet({ acao: 'clientes', q: f.q, situacao: f.situacao, pagina: f.pagina });
+      if (!ehGeracaoAtual(g)) return false;
       if (lista.status === 200 && lista.dados?.ok) estadoAdmin.listaClientes = lista.dados;
       else estadoAdmin.aviso = { tipo: 'erro', texto: lista.dados?.mensagem || 'Não foi possível carregar os clientes.' };
-      return;
+      return true;
     }
-    if (estadoAdmin.aba === 'atendimento') {
+    if (aba === 'atendimento') {
       const f = estadoAdmin.filtrosContatos;
       const lista = await apiGet({ acao: 'contatos', q: f.q, situacao: f.situacao, pagina: f.pagina });
+      if (!ehGeracaoAtual(g)) return false;
       if (lista.status === 200 && lista.dados?.ok) estadoAdmin.listaContatos = lista.dados;
       else estadoAdmin.aviso = { tipo: 'erro', texto: lista.dados?.mensagem || 'Não foi possível carregar as mensagens.' };
+      return true;
     }
+    return true;
   }
 
-  async function carregarDados() {
+  async function carregarDados(g) {
     const dash = await apiGet({ acao: 'dashboard' });
+    if (!ehGeracaoAtual(g)) return { obsoleto: true };
     if (dash.status === 401) {
       limparEstado();
       return { acesso: 401, mensagem: dash.dados?.mensagem || 'Entre com uma conta de administrador para acessar o painel.' };
@@ -66,7 +74,8 @@
     estadoAdmin.metricas = dash.dados.metricas;
     estadoAdmin.categorias = dash.dados.categorias || [];
     estadoAdmin.imagens = dash.dados.imagens || [];
-    await carregarDadosAba();
+    const vigente = await carregarDadosAba(g);
+    if (!vigente) return { obsoleto: true };
     return { acesso: 200 };
   }
 

@@ -1,7 +1,7 @@
 'use strict';
 (function (root) {
   const { escapar, dinheiro, formatarData, ROTULO_PEDIDO } = root.NexoFormato;
-  const { dados: estadoAdmin, renderPaginacao, vincularPaginacao, vincularBuscaDebounced } = root.NexoAdminInterno.estado;
+  const { dados: estadoAdmin, geracaoAtual, ehGeracaoAtual, renderPaginacao, vincularPaginacao, vincularBuscaDebounced } = root.NexoAdminInterno.estado;
   const { apiGet } = root.NexoAdminInterno.api;
 
   function renderHistoricoCliente(clienteId) {
@@ -73,7 +73,9 @@
         estadoAdmin.carregandoClientePedidos = true;
         ctx.desenhar();
 
+        const g = geracaoAtual();
         const res = await apiGet({ acao: 'cliente_pedidos', cliente_id: id });
+        if (!ehGeracaoAtual(g, container) || estadoAdmin.clienteAberto !== id) return;
         estadoAdmin.carregandoClientePedidos = false;
         if (res.status === 200 && res.dados?.ok) estadoAdmin.clientePedidos = res.dados.pedidos || [];
         else estadoAdmin.aviso = { tipo: 'erro', texto: res.dados?.mensagem || 'Não foi possível carregar os pedidos do cliente.' };
