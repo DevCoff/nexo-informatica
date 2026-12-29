@@ -21,7 +21,7 @@ Guia objetivo para desenvolvedores humanos e assistentes de IA trabalharem no pr
 - `public/js/institucional.js`: páginas `#sobre`, `#faq` e `#privacidade`.
 - `public/js/contato.js`: formulário `#contato` com validação local e envio para `public/contato.php`.
 - `public/js/conta/`: área de conta modularizada (`sessao.js`, `autenticacao.js`, `perfil.js`, `seguranca.js`, `index.js`) expondo `window.NexoConta`.
-- `public/js/pedidos.js`: endereços, checkout simulado com idempotência e histórico `#pedidos`.
+- `public/js/pedidos/`: endereços, checkout simulado e histórico modularizados (`api.js`, `enderecos.js`, `checkout.js`, `historico.js`, `index.js`) expondo `window.NexoPedidos`.
 - `public/js/admin/`: painel administrativo modularizado (`estado.js`, `api.js`, `painel.js`, `produtos.js`, `pedidos.js`, `clientes.js`, `atendimento.js`, `index.js`) expondo `window.NexoAdmin`.
 - `public/js/pwa.js`: barra de rede, instalação progressiva e registro do Service Worker.
 - `public/loja.js`: inicialização, roteador por hash, catálogo, busca/filtros, modal de produto e carrinho local.
@@ -33,7 +33,8 @@ Guia objetivo para desenvolvedores humanos e assistentes de IA trabalharem no pr
 
 ## 3. Regras de manutenção e contratos
 
-- **Princípios:** KISS, DRY, YAGNI, responsabilidade única, nomes descritivos e comentários apenas quando agregarem contexto.
+- **Princípios:** KISS, DRY, YAGNI, responsabilidade única, baixo acoplamento, nomes descritivos e legibilidade sem fragmentação artificial; comentários apenas quando agregarem contexto.
+- **Integridade dos testes:** nunca enfraquecer, remover ou ignorar testes apenas para obter aprovação no CI. Investigue a causa raiz antes de corrigir; alterações legítimas em testes devem ser tecnicamente justificadas.
 - **Preservar contratos:** não quebrar assinaturas públicas (`window.NexoFormato`, `window.NexoHttp`, `window.NexoFormulario`, `window.NexoInstitucional`, `window.NexoContato`, `window.NexoConta`, `window.NexoPedidos`, `window.NexoAdmin`, `window.NexoPwa`) nem contratos JSON dos endpoints PHP.
 - **Compatibilidade com CSP estrita (`script-src 'self'; style-src 'self'`):** nunca adicionar handlers inline (`onclick=`, `onload=`) ou `style="..."` nos templates HTML/JS.
 - **Compatibilidade com `testes/logica.mjs`:** o mock de VM em Node implementa `document.querySelector` (não `getElementById`) — prefira sempre `querySelector('#id')` em código executado na carga inicial.

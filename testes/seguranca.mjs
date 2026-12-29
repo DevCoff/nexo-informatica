@@ -223,6 +223,112 @@ try {
     await pageA1Tab2.close();
     console.log('4. Sincronização de logout entre abas, proteção do botão Voltar e localStorage limpo OK');
 
+    // 4b. Resposta atrasada de pedidos.php após logout não deve sobrescrever a interface ou vazar pedidos
+    await entrar(pageA1, emailA, senhaNova);
+    let liberarPedAtrasado;
+    let avisarPedInterceptado;
+    const pedLiberado = new Promise(resolve => { liberarPedAtrasado = resolve; });
+    const pedInterceptado = new Promise(resolve => { avisarPedInterceptado = resolve; });
+    await pageA1.route('**/pedidos.php', async route => {
+      if (route.request().method() === 'GET') {
+        avisarPedInterceptado();
+        await pedLiberado;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            pedidos: [{
+              id: 888, codigo: 'PED-VAZADO-ATRASO', status: 'confirmado', pagamento_status: 'aprovado',
+              metodo_pagamento: 'pix', total_centavos: 19900, criado_em: '2026-01-01 00:00:00',
+              endereco_resumo: 'Rua Vazada Atrasada', itens: []
+            }]
+          })
+        });
+        return;
+      }
+      await route.continue();
+    });
+    await pageA1.goto(`${BASE}/#pedidos`, { waitUntil: 'domcontentloaded' });
+    await pedInterceptado;
+    await pageA1.goto(`${BASE}/#conta`, { waitUntil: 'networkidle' });
+    await pageA1.waitForSelector('#conta-sair', { timeout: 10000 });
+    await pageA1.click('#conta-sair');
+    await pageA1.waitForSelector('#form-login', { timeout: 10000 });
+    const respPedAtrasado = pageA1.waitForResponse(r => r.url().includes('pedidos.php'));
+    liberarPedAtrasado();
+    await respPedAtrasado;
+    await pageA1.unroute('**/pedidos.php');
+    const txtPosPedAtrasado = await pageA1.locator('main').textContent();
+    exigir(!txtPosPedAtrasado.includes('PED-VAZADO-ATRASO') && !txtPosPedAtrasado.includes('Rua Vazada Atrasada'), 'Resposta atrasada de pedidos.php vazou dados após logout');
+    await pageA1.waitForSelector('#form-login', { timeout: 5000 });
+    console.log('4b. Proteção determinística contra resposta atrasada em pedidos.php após logout OK');
+
+    // 4c. Checkout com resposta atrasada + navegação de ida e volta + reenvio: mesma chave de idempotência, 1 pedido e carrinho consistente
+    await entrar(pageA1, emailA, senhaNova);
+    await pageA1.goto(`${BASE}/#catalogo`, { waitUntil: 'networkidle' });
+    await pageA1.waitForSelector('[data-add="2"]', { timeout: 10000 });
+    await pageA1.click('[data-add="2"]');
+    await pageA1.goto(`${BASE}/#revisao`, { waitUntil: 'networkidle' });
+    await pageA1.waitForSelector('#chk-confirmar', { timeout: 10000 });
+
+    const chavesPost = [];
+    let liberarCheckout1;
+    let avisarCheckout1;
+    let marcarCheckout1Entregue;
+    const checkout1Liberado = new Promise(resolve => { liberarCheckout1 = resolve; });
+    const checkout1AprovadoNoServidor = new Promise(resolve => { avisarCheckout1 = resolve; });
+    const checkout1Entregue = new Promise(resolve => { marcarCheckout1Entregue = resolve; });
+    let primeiroPostInterceptado = false;
+    await pageA1.route('**/pedidos.php', async route => {
+      if (route.request().method() === 'POST') {
+        const body = route.request().postDataJSON();
+        if (body?.chave_idempotencia) chavesPost.push(body.chave_idempotencia);
+        if (!primeiroPostInterceptado) {
+          primeiroPostInterceptado = true;
+          // Encaminha ao servidor de verdade (pedido aprovado no banco) mas segura a entrega da resposta ao navegador
+          const realResp = await route.fetch();
+          const realBody = await realResp.body();
+          exigir(realResp.status() === 201, `1º POST pedidos.php deveria aprovar com 201, obteve ${realResp.status()}`);
+          avisarCheckout1();
+          await checkout1Liberado;
+          await route.fulfill({ response: realResp, body: realBody });
+          marcarCheckout1Entregue();
+          return;
+        }
+      }
+      await route.continue();
+    });
+
+    await pageA1.check('#chk-confirmar');
+    await pageA1.click('#chk-finalizar');
+    await checkout1AprovadoNoServidor;
+
+    // Cliente navega para #catalogo antes da resposta chegar, depois retorna a #revisao e tenta confirmar novamente
+    await pageA1.evaluate(() => { location.hash = '#catalogo'; });
+    await pageA1.waitForSelector('[data-add="2"]', { timeout: 10000 });
+    await pageA1.evaluate(() => { location.hash = '#revisao'; });
+    await pageA1.waitForSelector('#chk-confirmar', { timeout: 10000 });
+    await pageA1.check('#chk-confirmar');
+    await pageA1.click('#chk-finalizar');
+    await pageA1.waitForFunction(() => location.hash === '#pedidos', null, { timeout: 10000 });
+
+    // Libera a 1ª resposta atrasada e aguarda entrega completa antes de remover o route
+    liberarCheckout1();
+    await checkout1Entregue;
+    await pageA1.unroute('**/pedidos.php');
+
+    exigir(chavesPost.length === 2 && chavesPost[0] === chavesPost[1], `Chave de idempotência deveria ser reutilizada ao retornar ao checkout (${chavesPost.join(' vs ')})`);
+    const pedidosPosReenvio = await pageA1.evaluate(async () => (await fetch('pedidos.php', { credentials: 'same-origin' })).json());
+    exigir((pedidosPosReenvio.pedidos || []).length === 1, `Esperado exatamente 1 pedido (sem duplicação), encontrou ${(pedidosPosReenvio.pedidos || []).length}`);
+    const itensCarrinhoPos = await pageA1.textContent('#itens');
+    exigir(itensCarrinhoPos.trim() === '0', `Carrinho deveria estar zerado após confirmação, obteve ${itensCarrinhoPos}`);
+
+    await pageA1.goto(`${BASE}/#conta`, { waitUntil: 'networkidle' });
+    await pageA1.click('#conta-sair');
+    await pageA1.waitForSelector('#form-login', { timeout: 10000 });
+    console.log('4c. Checkout com resposta atrasada, retorno e reenvio idempotente (1 pedido, mesma chave, carrinho 0) OK');
+
     // 5. Logout sem conexão: bloqueia área privada localmente, mantém bloqueio após reload/reabertura e conclui ao reconectar
     await entrar(pageA1, emailA, senhaNova);
     await ctxA1.setOffline(true);
