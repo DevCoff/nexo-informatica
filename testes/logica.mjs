@@ -45,6 +45,7 @@ for (const arquivo of ['public/loja.js','dist/Nexo.html']) {
   } else {
     executar(readFileSync('public/js/institucional.js','utf8'));
     executar(readFileSync('public/js/contato.js','utf8'));
+    executar(readFileSync('public/js/conta.js','utf8'));
     executar(readFileSync('public/loja.js','utf8'));
   }
   await new Promise(r=>setImmediate(r));

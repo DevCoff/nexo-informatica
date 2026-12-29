@@ -31,7 +31,12 @@ Para provedores em nuvem que exigem TLS (como TiDB Cloud Starter), defina `DB_SS
 Recomenda-se separar as credenciais usadas para migração das credenciais usadas em execução pela aplicação:
 
 - **Conta de migração (`banco/importar.php`):** `CREATE`, `ALTER`, `INDEX`, `SELECT`, `INSERT` no banco `nexo`.
-- **Conta da aplicação em execução (etapa atual):** `SELECT` em `categorias` e `produtos`; `SELECT, INSERT` em `contatos`.
+- **Conta da aplicação em execução (`nexo_app`):**
+  - `SELECT` em `nexo.categorias` e `nexo.produtos`
+  - `SELECT, INSERT` em `nexo.contatos`
+  - `SELECT, INSERT, DELETE` em `nexo.favoritos`
+  - Em **MySQL 8 / MariaDB**: `SELECT, INSERT (nome, email, senha_hash), UPDATE (nome, email, senha_hash, atualizado_em)` em `nexo.usuarios` (bloqueando alteração de `papel` e `ativo` no próprio SGBD).
+  - Em **TiDB Cloud Starter (`v8.5.3`)**: o TiDB não aplica privilégios por coluna (`mysql.columns_priv`), exigindo `SELECT, INSERT, UPDATE` no nível da tabela `nexo.usuarios` (sem `DELETE`/`DROP`/`ALTER`); a proteção de `papel` e `ativo` é mantida nas consultas parametrizadas de `src/repositorios/UsuarioRepositorio.php`.
 
 ## Importação e teste local
 

@@ -5,6 +5,8 @@ require_once __DIR__ . '/../banco/conexao.php';
 require_once __DIR__ . '/../banco/importar.php';
 require_once __DIR__ . '/../src/servicos/ProdutoServico.php';
 require_once __DIR__ . '/../src/servicos/ContatoServico.php';
+require_once __DIR__ . '/../src/servicos/AutenticacaoServico.php';
+require_once __DIR__ . '/../src/repositorios/FavoritoRepositorio.php';
 
 function exigir(bool $condicao, string $mensagem): void
 {
@@ -30,7 +32,7 @@ function limpar_dados_teste(PDO $db, string $ipTesteHash): void
 {
     $db->prepare('DELETE FROM contatos WHERE ip_hash = :h')->execute([':h' => $ipTesteHash]);
     $db->prepare('DELETE FROM pedidos WHERE codigo = :c')->execute([':c' => 'PED-TESTE-0001']);
-    $db->prepare('DELETE FROM usuarios WHERE email = :e')->execute([':e' => 'cliente.teste@exemplo.invalid']);
+    $db->prepare("DELETE FROM usuarios WHERE email IN ('cliente.teste@exemplo.invalid', 'auth.a@exemplo.invalid', 'auth.b@exemplo.invalid', 'auth.a.novo@exemplo.invalid')")->execute();
 }
 
 // 1. Criação das 8 tabelas e motor InnoDB / utf8mb4
@@ -184,6 +186,59 @@ try {
     ], '198.51.100.20');
     exigir($semBanco['status'] === 503 && ($semBanco['corpo']['indisponivel'] ?? false) === true, 'Modo sem banco deveria retornar 503');
     echo "7. Contatos (201, 422, 409, 429, 503) OK\n";
+
+    // 8. Autenticação, perfil, senha, favoritos persistentes e isolamento entre contas
+    $auth = new AutenticacaoServico(new UsuarioRepositorio($db));
+    $favRepo = new FavoritoRepositorio($db);
+
+    $curta = $auth->cadastrar(['nome' => 'Ana', 'email' => 'auth.a@exemplo.invalid', 'senha' => 'curta123', 'confirmacao' => 'curta123']);
+    exigir($curta['status'] === 422 && isset($curta['corpo']['erros']['senha']), 'Senha < 12 deveria ser rejeitada');
+
+    $cadA = $auth->cadastrar([
+        'nome' => 'Usuaria A',
+        'email' => 'auth.a@exemplo.invalid',
+        'senha' => 'frase segura com espacos 2026',
+        'confirmacao' => 'frase segura com espacos 2026',
+        'papel' => 'admin',
+    ]);
+    exigir($cadA['status'] === 201 && $cadA['usuario']['papel'] === 'cliente', 'Cadastro público deve criar exclusivamente cliente');
+    $idA = $cadA['usuario']['id'];
+
+    $dupEmail = $auth->cadastrar([
+        'nome' => 'Outra',
+        'email' => 'AUTH.A@exemplo.invalid',
+        'senha' => 'outra frase segura 2026',
+        'confirmacao' => 'outra frase segura 2026',
+    ]);
+    exigir($dupEmail['status'] === 409, 'E-mail duplicado deveria retornar 409');
+
+    $loginErrado1 = $auth->autenticar(['email' => 'auth.a@exemplo.invalid', 'senha' => 'senha errada 123456']);
+    $loginErrado2 = $auth->autenticar(['email' => 'naoexiste@exemplo.invalid', 'senha' => 'senha errada 123456']);
+    exigir($loginErrado1['status'] === 401 && $loginErrado2['status'] === 401 && $loginErrado1['corpo']['mensagem'] === $loginErrado2['corpo']['mensagem'], 'Erros de login devem ser genéricos');
+
+    $loginOk = $auth->autenticar(['email' => 'auth.a@exemplo.invalid', 'senha' => 'frase segura com espacos 2026']);
+    exigir($loginOk['status'] === 200 && $loginOk['usuario']['id'] === $idA, 'Login válido falhou');
+
+    $perf = $auth->atualizarPerfil($idA, ['nome' => 'Usuaria A Editada', 'email' => 'auth.a.novo@exemplo.invalid']);
+    exigir($perf['status'] === 200 && $perf['usuario']['email'] === 'auth.a.novo@exemplo.invalid', 'Atualização de perfil falhou');
+
+    $senhaErr = $auth->alterarSenha($idA, ['senha_atual' => 'errada', 'nova_senha' => 'nova frase segura 2026', 'confirmacao' => 'nova frase segura 2026']);
+    exigir($senhaErr['status'] === 422, 'Alteração com senha atual incorreta deveria falhar');
+    $senhaOk = $auth->alterarSenha($idA, ['senha_atual' => 'frase segura com espacos 2026', 'nova_senha' => 'nova frase segura 2026', 'confirmacao' => 'nova frase segura 2026']);
+    exigir($senhaOk['status'] === 200, 'Alteração de senha válida falhou');
+    exigir($auth->autenticar(['email' => 'auth.a.novo@exemplo.invalid', 'senha' => 'frase segura com espacos 2026'])['status'] === 401, 'Senha antiga ainda funcionava');
+    exigir($auth->autenticar(['email' => 'auth.a.novo@exemplo.invalid', 'senha' => 'nova frase segura 2026'])['status'] === 200, 'Nova senha não funcionou');
+
+    $cadB = $auth->cadastrar(['nome' => 'Usuario B', 'email' => 'auth.b@exemplo.invalid', 'senha' => 'segunda frase segura 2026', 'confirmacao' => 'segunda frase segura 2026']);
+    exigir($cadB['status'] === 201, 'Cadastro B falhou');
+    $idB = $cadB['usuario']['id'];
+
+    $mescladosA = $favRepo->mesclar($idA, [1, 2, 2, 9999]);
+    exigir($mescladosA === [1, 2], 'Mesclagem de favoritos A falhou');
+    exigir($favRepo->listarIdsPorUsuario($idB) === [], 'Isolamento de favoritos entre A e B falhou');
+    $favRepo->adicionar($idB, 3);
+    exigir($favRepo->listarIdsPorUsuario($idA) === [1, 2] && $favRepo->listarIdsPorUsuario($idB) === [3], 'Isolamento após adição em B falhou');
+    echo "8. Autenticação, perfil, senha e favoritos isolados OK\n";
 } finally {
     limpar_dados_teste($db, $ipTesteHash);
 }
