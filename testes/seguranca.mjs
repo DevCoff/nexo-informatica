@@ -98,13 +98,17 @@ try {
       exigir(csp.includes("script-src 'self'") && csp.includes("frame-ancestors 'none'"), `CSP incompleta: ${csp}`);
     }
 
-    for (const ep of ['conta.php', 'favoritos.php', 'enderecos.php', 'pedidos.php', 'admin.php?acao=dashboard']) {
+    for (const ep of ['catalogo.php', 'contato.php', 'conta.php', 'favoritos.php', 'enderecos.php', 'pedidos.php', 'admin.php?acao=dashboard']) {
       const r = await fetch(`${BASE}/${ep}`);
       const cc = (r.headers.get('cache-control') || '').toLowerCase();
       exigir(cc.includes('no-store'), `${ep} sem Cache-Control: no-store (${cc})`);
       const body = await r.json().catch(() => ({}));
       semCamposSensiveis(body, ep);
     }
+
+    const resCatPost = await fetch(`${BASE}/catalogo.php`, { method: 'POST' });
+    exigir(resCatPost.status === 405, `POST catalogo.php deveria retornar 405, obteve ${resCatPost.status}`);
+    exigir((resCatPost.headers.get('allow') || '').includes('GET'), 'POST catalogo.php deveria informar cabeçalho Allow');
 
     // Página #privacidade acessível em Mobile (390x844) e Desktop (1366x768) sem overflow ou erros CSP
     for (const vp of [{ width: 390, height: 844 }, { width: 1366, height: 768 }]) {
